@@ -7,7 +7,7 @@ use database::{Database, DbError, Table, Uuid, Value};
 use p2p::Node;
 use utils::{Shutdown, json_obj, lock, unix_now};
 
-use crate::{Batch, Job, JobState, Reduce, ROLE_SCHEDULER, SERVICE};
+use crate::{Batch, Job, JobState, Reduce, SERVICE};
 
 #[derive(Clone, Debug)]
 pub struct SchedulerConfig {
@@ -20,7 +20,11 @@ pub struct SchedulerConfig {
 
 impl Default for SchedulerConfig {
     fn default() -> Self {
-        SchedulerConfig { lease_secs: 120, max_attempts: 3, max_batch_jobs: 100_000 }
+        SchedulerConfig {
+            lease_secs: 120,
+            max_attempts: 3,
+            max_batch_jobs: 100_000,
+        }
     }
 }
 
@@ -51,7 +55,10 @@ pub struct Scheduler {
 }
 
 fn valid_kind(k: &str) -> bool {
-    !k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    !k.is_empty()
+        && k.len() <= 64
+        && k.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 fn e(err: DbError) -> String {
@@ -67,7 +74,13 @@ impl Scheduler {
         let mut queued: Vec<Job> = jobs.find(|j| j.state == JobState::Queued)?;
         queued.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
         let queue = queued.into_iter().map(|j| (j.id, j.kind)).collect();
-        Ok(Arc::new(Scheduler { jobs, batches, queue: Mutex::new(queue), workers: Default::default(), config }))
+        Ok(Arc::new(Scheduler {
+            jobs,
+            batches,
+            queue: Mutex::new(queue),
+            workers: Default::default(),
+            config,
+        }))
     }
 
     pub fn submit(&self, kind: &str, payload: Value) -> Result<Job, String> {
@@ -100,12 +113,20 @@ impl Scheduler {
     }
 
     /// Many jobs of one kind whose results are combined with `reduce`.
-    pub fn submit_batch(&self, kind: &str, reduce: Reduce, payloads: Vec<Value>) -> Result<Batch, String> {
+    pub fn submit_batch(
+        &self,
+        kind: &str,
+        reduce: Reduce,
+        payloads: Vec<Value>,
+    ) -> Result<Batch, String> {
         if payloads.is_empty() {
             return Err("a batch needs at least one job".into());
         }
         if payloads.len() > self.config.max_batch_jobs {
-            return Err(format!("a batch is limited to {} jobs", self.config.max_batch_jobs));
+            return Err(format!(
+                "a batch is limited to {} jobs",
+                self.config.max_batch_jobs
+            ));
         }
         let mut batch = Batch {
             id: Uuid::new_v4(),
@@ -121,7 +142,9 @@ impl Scheduler {
         // the batch row exists before its jobs so a fast worker can finalize it
         self.batches.insert(&batch).map_err(e)?;
         for p in payloads {
-            batch.job_ids.push(self.submit_inner(kind, p, Some(batch.id))?.id);
+            batch
+                .job_ids
+                .push(self.submit_inner(kind, p, Some(batch.id))?.id);
         }
         self.batches.insert(&batch).map_err(e)?;
         Ok(batch)
@@ -132,10 +155,14 @@ impl Scheduler {
         loop {
             let picked = {
                 let mut q = lock(&self.queue);
-                let pos = q.iter().position(|(_, k)| kinds.is_empty() || kinds.contains(k));
+                let pos = q
+                    .iter()
+                    .position(|(_, k)| kinds.is_empty() || kinds.contains(k));
                 pos.and_then(|i| q.remove(i))
             };
-            let Some((id, _)) = picked else { return Ok(None) };
+            let Some((id, _)) = picked else {
+                return Ok(None);
+            };
             let now = unix_now();
             let lease = self.config.lease_secs;
             let updated = self
@@ -151,7 +178,13 @@ impl Scheduler {
                 })
                 .map_err(e)?;
             match updated {
-                Some(j) if j.state == JobState::Running && j.worker.as_deref() == Some(worker) && j.started_at == now => return Ok(Some(j)),
+                Some(j)
+                    if j.state == JobState::Running
+                        && j.worker.as_deref() == Some(worker)
+                        && j.started_at == now =>
+                {
+                    return Ok(Some(j));
+                }
                 _ => continue, // cancelled or vanished: try the next one
             }
         }
@@ -233,7 +266,10 @@ impl Scheduler {
 
     fn note(&self, worker: &str, f: impl FnOnce(&mut WorkerInfo)) {
         let mut w = lock(&self.workers);
-        let info = w.entry(worker.to_string()).or_insert_with(|| WorkerInfo { name: worker.to_string(), ..Default::default() });
+        let info = w.entry(worker.to_string()).or_insert_with(|| WorkerInfo {
+            name: worker.to_string(),
+            ..Default::default()
+        });
         info.last_seen = unix_now();
         f(info);
     }
@@ -262,8 +298,12 @@ impl Scheduler {
     }
 
     fn finish_batch_if_done(&self, job: &Job) -> Result<(), String> {
-        let Some(bid) = job.batch_id else { return Ok(()) };
-        let Some(batch) = self.batches.get(&bid).map_err(e)? else { return Ok(()) };
+        let Some(bid) = job.batch_id else {
+            return Ok(());
+        };
+        let Some(batch) = self.batches.get(&bid).map_err(e)? else {
+            return Ok(());
+        };
         if batch.state.is_terminal() || batch.job_ids.is_empty() {
             return Ok(());
         }
@@ -271,9 +311,15 @@ impl Scheduler {
         let mut failure: Option<String> = None;
         for id in &batch.job_ids {
             match self.jobs.get(id).map_err(e)? {
-                Some(j) if j.state == JobState::Done => results.push(j.result.unwrap_or(Value::Null)),
+                Some(j) if j.state == JobState::Done => {
+                    results.push(j.result.unwrap_or(Value::Null))
+                }
                 Some(j) if j.state == JobState::Failed => {
-                    failure.get_or_insert(format!("job {} failed: {}", j.id, j.error.unwrap_or_default()));
+                    failure.get_or_insert(format!(
+                        "job {} failed: {}",
+                        j.id,
+                        j.error.unwrap_or_default()
+                    ));
                 }
                 _ => return Ok(()), // still in flight
             }
@@ -302,7 +348,10 @@ impl Scheduler {
     /// Return jobs whose lease ran out to the queue (or fail them after too many attempts).
     pub fn expire_leases(&self) -> usize {
         let now = unix_now();
-        let expired = self.jobs.find(|j| j.state == JobState::Running && j.lease_expires_at < now).unwrap_or_default();
+        let expired = self
+            .jobs
+            .find(|j| j.state == JobState::Running && j.lease_expires_at < now)
+            .unwrap_or_default();
         let mut n = 0;
         for j in expired {
             let mut requeued = false;
@@ -340,7 +389,10 @@ impl Scheduler {
 
     /// Newest first.
     pub fn list_jobs(&self, state: Option<JobState>, limit: usize) -> Vec<Job> {
-        let mut v = self.jobs.find(|j| state.is_none_or(|s| j.state == s)).unwrap_or_default();
+        let mut v = self
+            .jobs
+            .find(|j| state.is_none_or(|s| j.state == s))
+            .unwrap_or_default();
         v.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(a.id.cmp(&b.id)));
         v.truncate(limit);
         v
@@ -374,9 +426,14 @@ impl Scheduler {
 
     /// Serve the scheduler on the mesh: registers the `hpc` service and the `hpc-scheduler` role.
     pub fn attach(self: &Arc<Self>, node: &Arc<Node>) {
+        self.attach_cluster(node, "");
+    }
+
+    /// Like [`Scheduler::attach`] for a named cluster: only workers of the same cluster use it.
+    pub fn attach_cluster(self: &Arc<Self>, node: &Arc<Node>, cluster: &str) {
         let me = self.clone();
         node.register_service(SERVICE, move |method, p| me.rpc(method, p));
-        node.add_role(ROLE_SCHEDULER);
+        node.add_role(&crate::scheduler_role(cluster));
     }
 
     /// Background thread requeueing jobs of dead workers.
@@ -400,36 +457,71 @@ impl Scheduler {
         match method {
             "claim" => {
                 let worker = s("worker").ok_or("`worker` is required")?;
-                let kinds: Vec<String> = p.get("kinds").and_then(|k| k.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let kinds: Vec<String> = p
+                    .get("kinds")
+                    .and_then(|k| k.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 self.note(&worker, |w| {
                     if let Some(t) = p.get("threads").and_then(|t| t.as_u64()) {
                         w.threads = t;
                     }
                 });
                 Ok(match self.claim(&worker, &kinds)? {
-                    Some(j) => json_obj! {"job" => json_obj! {"id" => j.id, "kind" => j.kind, "payload" => j.payload, "attempt" => j.attempts}},
+                    Some(j) => {
+                        json_obj! {"job" => json_obj! {"id" => j.id, "kind" => j.kind, "payload" => j.payload, "attempt" => j.attempts}}
+                    }
                     None => json_obj! {"job" => Value::Null},
                 })
             }
             "complete" => {
-                self.complete(&id("job").ok_or("`job` is required")?, &s("worker").ok_or("`worker` is required")?, p.get("result").cloned().unwrap_or(Value::Null))?;
+                self.complete(
+                    &id("job").ok_or("`job` is required")?,
+                    &s("worker").ok_or("`worker` is required")?,
+                    p.get("result").cloned().unwrap_or(Value::Null),
+                )?;
                 Ok(Value::Null)
             }
             "fail" => {
-                self.fail(&id("job").ok_or("`job` is required")?, &s("worker").ok_or("`worker` is required")?, &s("error").unwrap_or_default())?;
+                self.fail(
+                    &id("job").ok_or("`job` is required")?,
+                    &s("worker").ok_or("`worker` is required")?,
+                    &s("error").unwrap_or_default(),
+                )?;
                 Ok(Value::Null)
             }
             "heartbeat" => {
-                let active: Vec<Uuid> = p.get("jobs").and_then(|j| j.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().and_then(Uuid::parse)).collect()).unwrap_or_default();
-                self.heartbeat(&s("worker").ok_or("`worker` is required")?, p.get("threads").and_then(|t| t.as_u64()).unwrap_or(0), &active);
+                let active: Vec<Uuid> = p
+                    .get("jobs")
+                    .and_then(|j| j.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().and_then(Uuid::parse))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.heartbeat(
+                    &s("worker").ok_or("`worker` is required")?,
+                    p.get("threads").and_then(|t| t.as_u64()).unwrap_or(0),
+                    &active,
+                );
                 Ok(Value::Null)
             }
             "submit" => {
-                let job = self.submit(&s("kind").ok_or("`kind` is required")?, p.get("payload").cloned().unwrap_or(Value::Null))?;
+                let job = self.submit(
+                    &s("kind").ok_or("`kind` is required")?,
+                    p.get("payload").cloned().unwrap_or(Value::Null),
+                )?;
                 Ok(json_obj! {"id" => job.id})
             }
             "status" => {
-                let job = self.get_job(&id("job").ok_or("`job` is required")?).ok_or("no such job")?;
+                let job = self
+                    .get_job(&id("job").ok_or("`job` is required")?)
+                    .ok_or("no such job")?;
                 Ok(job.to_api())
             }
             other => Err(format!("unknown method `{other}`")),
@@ -447,9 +539,19 @@ pub fn split(spec: &Value) -> Result<Vec<Value>, String> {
         return Ok(p.clone());
     }
     if let Some(r) = spec.get("range") {
-        let start = r.get("start").and_then(|v| v.as_u64()).ok_or("`range.start` is required")?;
-        let end = r.get("end").and_then(|v| v.as_u64()).ok_or("`range.end` is required")?;
-        let chunks = r.get("chunks").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 100_000);
+        let start = r
+            .get("start")
+            .and_then(|v| v.as_u64())
+            .ok_or("`range.start` is required")?;
+        let end = r
+            .get("end")
+            .and_then(|v| v.as_u64())
+            .ok_or("`range.end` is required")?;
+        let chunks = r
+            .get("chunks")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(8)
+            .clamp(1, 100_000);
         if end <= start {
             return Err("`range.end` must be greater than `range.start`".into());
         }
@@ -465,13 +567,19 @@ pub fn split(spec: &Value) -> Result<Vec<Value>, String> {
         return Ok(out);
     }
     if let Some(samples) = spec.get("samples").and_then(|v| v.as_u64()) {
-        let chunks = spec.get("chunks").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 100_000);
+        let chunks = spec
+            .get("chunks")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(8)
+            .clamp(1, 100_000);
         let seed = spec.get("seed").and_then(|v| v.as_u64()).unwrap_or(1);
         let per = samples / chunks;
         if per == 0 {
             return Err("`samples` must be at least `chunks`".into());
         }
-        return Ok((0..chunks).map(|i| json_obj! {"samples" => per, "seed" => seed + i}).collect());
+        return Ok((0..chunks)
+            .map(|i| json_obj! {"samples" => per, "seed" => seed + i})
+            .collect());
     }
     Err("give `payloads`, `range` or `samples`".into())
 }
@@ -481,7 +589,11 @@ mod tests {
     use super::*;
 
     fn sched() -> Arc<Scheduler> {
-        Scheduler::new(Database::memory().scope("hpc").unwrap(), SchedulerConfig::default()).unwrap()
+        Scheduler::new(
+            Database::memory().scope("hpc").unwrap(),
+            SchedulerConfig::default(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -499,14 +611,32 @@ mod tests {
         // only the leaseholder may complete
         assert!(s.complete(&a.id, "w1", Value::Null).is_err());
         s.complete(&a.id, "w2", Value::Int(9)).unwrap();
-        assert!(s.complete(&a.id, "w2", Value::Int(9)).is_err(), "already done");
+        assert!(
+            s.complete(&a.id, "w2", Value::Int(9)).is_err(),
+            "already done"
+        );
         assert_eq!(s.get_job(&a.id).unwrap().result, Some(Value::Int(9)));
-        assert_eq!(s.stats(), Stats { queued: 0, running: 1, done: 1, failed: 0 });
+        assert_eq!(
+            s.stats(),
+            Stats {
+                queued: 0,
+                running: 1,
+                done: 1,
+                failed: 0
+            }
+        );
     }
 
     #[test]
     fn retries_then_fails() {
-        let s = Scheduler::new(Database::memory().scope("hpc").unwrap(), SchedulerConfig { max_attempts: 2, ..Default::default() }).unwrap();
+        let s = Scheduler::new(
+            Database::memory().scope("hpc").unwrap(),
+            SchedulerConfig {
+                max_attempts: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let j = s.submit("echo", Value::Null).unwrap();
         s.claim("w", &[]).unwrap().unwrap();
         s.fail(&j.id, "w", "bad").unwrap();
@@ -521,13 +651,23 @@ mod tests {
 
     #[test]
     fn lease_expiry_requeues() {
-        let s = Scheduler::new(Database::memory().scope("hpc").unwrap(), SchedulerConfig { lease_secs: 0, ..Default::default() }).unwrap();
+        let s = Scheduler::new(
+            Database::memory().scope("hpc").unwrap(),
+            SchedulerConfig {
+                lease_secs: 0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let j = s.submit("echo", Value::Null).unwrap();
         s.claim("dead-worker", &[]).unwrap().unwrap();
         std::thread::sleep(Duration::from_millis(1100));
         assert_eq!(s.expire_leases(), 1);
         assert_eq!(s.get_job(&j.id).unwrap().state, JobState::Queued);
-        assert!(s.complete(&j.id, "dead-worker", Value::Null).is_err(), "stale worker is rejected");
+        assert!(
+            s.complete(&j.id, "dead-worker", Value::Null).is_err(),
+            "stale worker is rejected"
+        );
         let again = s.claim("w2", &[]).unwrap().unwrap();
         assert_eq!(again.id, j.id);
     }
@@ -535,7 +675,13 @@ mod tests {
     #[test]
     fn batches_reduce_and_fail() {
         let s = sched();
-        let b = s.submit_batch("echo", Reduce::Sum, vec![Value::Int(1), Value::Int(2), Value::Int(3)]).unwrap();
+        let b = s
+            .submit_batch(
+                "echo",
+                Reduce::Sum,
+                vec![Value::Int(1), Value::Int(2), Value::Int(3)],
+            )
+            .unwrap();
         for _ in 0..3 {
             let j = s.claim("w", &[]).unwrap().unwrap();
             let v = j.payload.clone();
@@ -544,8 +690,17 @@ mod tests {
         let b = s.get_batch(&b.id).unwrap();
         assert_eq!((b.state, b.result), (JobState::Done, Some(Value::Int(6))));
 
-        let s2 = Scheduler::new(Database::memory().scope("hpc").unwrap(), SchedulerConfig { max_attempts: 1, ..Default::default() }).unwrap();
-        let b = s2.submit_batch("echo", Reduce::Sum, vec![Value::Int(1), Value::Int(2)]).unwrap();
+        let s2 = Scheduler::new(
+            Database::memory().scope("hpc").unwrap(),
+            SchedulerConfig {
+                max_attempts: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let b = s2
+            .submit_batch("echo", Reduce::Sum, vec![Value::Int(1), Value::Int(2)])
+            .unwrap();
         let j1 = s2.claim("w", &[]).unwrap().unwrap();
         s2.complete(&j1.id, "w", Value::Int(1)).unwrap();
         let j2 = s2.claim("w", &[]).unwrap().unwrap();
@@ -578,12 +733,29 @@ mod tests {
 
     #[test]
     fn splitting() {
-        let r = split(&json_obj! {"range" => json_obj!{"start" => 0, "end" => 10, "chunks" => 3}}).unwrap();
-        let spans: Vec<(u64, u64)> = r.iter().map(|p| (p.get("start").unwrap().as_u64().unwrap(), p.get("end").unwrap().as_u64().unwrap())).collect();
+        let r = split(&json_obj! {"range" => json_obj!{"start" => 0, "end" => 10, "chunks" => 3}})
+            .unwrap();
+        let spans: Vec<(u64, u64)> = r
+            .iter()
+            .map(|p| {
+                (
+                    p.get("start").unwrap().as_u64().unwrap(),
+                    p.get("end").unwrap().as_u64().unwrap(),
+                )
+            })
+            .collect();
         assert_eq!(spans, vec![(0, 4), (4, 8), (8, 10)]);
-        assert_eq!(split(&json_obj! {"samples" => 100, "chunks" => 4}).unwrap().len(), 4);
+        assert_eq!(
+            split(&json_obj! {"samples" => 100, "chunks" => 4})
+                .unwrap()
+                .len(),
+            4
+        );
         assert!(split(&json_obj! {"range" => json_obj!{"start" => 5, "end" => 5}}).is_err());
         assert!(split(&json_obj! {}).is_err());
-        assert_eq!(split(&json_obj! {"payloads" => vec![1, 2]}).unwrap().len(), 2);
+        assert_eq!(
+            split(&json_obj! {"payloads" => vec![1, 2]}).unwrap().len(),
+            2
+        );
     }
 }

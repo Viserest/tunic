@@ -5,6 +5,7 @@
 //! * [`NetworkRule`] (`ip/prefix:port/port`) used by router access rules and database ports
 //! * [`Shutdown`] cooperative shutdown signal (with Ctrl-C support on unix)
 
+pub mod bin;
 pub mod json;
 pub mod net;
 pub mod password;
@@ -55,7 +56,12 @@ pub fn random_bytes(n: usize) -> Vec<u8> {
     let mut i = 0;
     while i < n {
         let mut h = RandomState::new().build_hasher();
-        h.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos());
+        h.write_u128(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+        );
         h.write_usize(i);
         for b in h.finish().to_le_bytes() {
             if i < n {

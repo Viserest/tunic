@@ -34,7 +34,9 @@ pub enum Expr {
 
 use Expr::*;
 
-const FUNCS: &[&str] = &["sin", "cos", "tan", "asin", "acos", "atan", "exp", "ln", "log", "sqrt", "abs"];
+const FUNCS: &[&str] = &[
+    "sin", "cos", "tan", "asin", "acos", "atan", "exp", "ln", "log", "sqrt", "abs",
+];
 const MAX_LEN: usize = 1000;
 const MAX_DEPTH: usize = 100;
 
@@ -51,7 +53,9 @@ enum Tok {
 
 fn lex(s: &str) -> Result<Vec<Tok>, MathError> {
     if s.len() > MAX_LEN {
-        return Err(MathError::Parse(format!("expression longer than {MAX_LEN} characters")));
+        return Err(MathError::Parse(format!(
+            "expression longer than {MAX_LEN} characters"
+        )));
     }
     let c: Vec<char> = s.chars().collect();
     let mut i = 0;
@@ -79,7 +83,10 @@ fn lex(s: &str) -> Result<Vec<Tok>, MathError> {
                 }
             }
             let t: String = c[start..i].iter().collect();
-            out.push(Tok::Num(t.parse().map_err(|_| MathError::Parse(format!("bad number `{t}`")))?));
+            out.push(Tok::Num(
+                t.parse()
+                    .map_err(|_| MathError::Parse(format!("bad number `{t}`")))?,
+            ));
         } else if ch.is_alphabetic() || ch == '_' {
             let start = i;
             while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_') {
@@ -113,7 +120,11 @@ struct Parser {
 /// Parse an expression. Precedence: `^` (right-assoc) > unary `-` > `* /` and implicit
 /// multiplication > `+ -`. So `-2^2 = -4` and `2^3^2 = 512`.
 pub fn parse(s: &str) -> Result<Expr, MathError> {
-    let mut p = Parser { t: lex(s)?, i: 0, depth: 0 };
+    let mut p = Parser {
+        t: lex(s)?,
+        i: 0,
+        depth: 0,
+    };
     if p.t.is_empty() {
         return Err(MathError::Parse("empty expression".into()));
     }
@@ -152,7 +163,11 @@ impl Parser {
         while let Some(Tok::Op(c @ ('+' | '-'))) = self.peek().cloned() {
             self.i += 1;
             let r = self.product()?;
-            l = if c == '+' { Add(l.into(), r.into()) } else { Sub(l.into(), r.into()) };
+            l = if c == '+' {
+                Add(l.into(), r.into())
+            } else {
+                Sub(l.into(), r.into())
+            };
         }
         Ok(l)
     }
@@ -164,7 +179,11 @@ impl Parser {
                 Some(Tok::Op(c @ ('*' | '/'))) => {
                     self.i += 1;
                     let r = self.unary()?;
-                    l = if c == '*' { Mul(l.into(), r.into()) } else { Div(l.into(), r.into()) };
+                    l = if c == '*' {
+                        Mul(l.into(), r.into())
+                    } else {
+                        Div(l.into(), r.into())
+                    };
                 }
                 // implicit multiplication: `2x`, `2(x+1)`, `(a)(b)`, `x sin(x)`
                 Some(Tok::Num(_)) | Some(Tok::Ident(_)) | Some(Tok::LParen) => {
@@ -210,7 +229,9 @@ impl Parser {
                 self.i += 1;
                 if FUNCS.contains(&name.as_str()) {
                     if self.peek() != Some(&Tok::LParen) {
-                        return Err(MathError::Parse(format!("`{name}` needs an argument in parentheses")));
+                        return Err(MathError::Parse(format!(
+                            "`{name}` needs an argument in parentheses"
+                        )));
                     }
                     self.i += 1;
                     let arg = self.sum()?;
@@ -230,7 +251,10 @@ impl Parser {
                 self.close()?;
                 Ok(e)
             }
-            _ => Err(MathError::Parse(format!("unexpected `{}`", self.describe()))),
+            _ => Err(MathError::Parse(format!(
+                "unexpected `{}`",
+                self.describe()
+            ))),
         };
         self.depth -= 1;
         r
@@ -252,7 +276,9 @@ impl Expr {
     pub fn eval(&self, vars: &HashMap<String, f64>) -> Result<f64, MathError> {
         let v = match self {
             Num(n) => *n,
-            Var(x) => *vars.get(x).ok_or_else(|| MathError::Eval(format!("variable `{x}` has no value")))?,
+            Var(x) => *vars
+                .get(x)
+                .ok_or_else(|| MathError::Eval(format!("variable `{x}` has no value")))?,
             Neg(a) => -a.eval(vars)?,
             Add(a, b) => a.eval(vars)? + b.eval(vars)?,
             Sub(a, b) => a.eval(vars)? - b.eval(vars)?,
@@ -284,7 +310,9 @@ impl Expr {
             }
         };
         if v.is_nan() {
-            Err(MathError::Eval("result is not a number (outside the function's domain)".into()))
+            Err(MathError::Eval(
+                "result is not a number (outside the function's domain)".into(),
+            ))
         } else if v.is_infinite() {
             Err(MathError::Eval("result is infinite".into()))
         } else {
@@ -304,7 +332,9 @@ impl Expr {
             Num(_) => false,
             Var(x) => x == var,
             Neg(a) | Func(_, a) => a.contains(var),
-            Add(a, b) | Sub(a, b) | Mul(a, b) | Div(a, b) | Pow(a, b) => a.contains(var) || b.contains(var),
+            Add(a, b) | Sub(a, b) | Mul(a, b) | Div(a, b) | Pow(a, b) => {
+                a.contains(var) || b.contains(var)
+            }
         }
     }
 
@@ -323,21 +353,36 @@ impl Expr {
             Sub(a, c) => Sub(b(a.d(v)?), b(c.d(v)?)),
             Mul(a, c) => Add(b(Mul(b(a.d(v)?), c.clone())), b(Mul(a.clone(), b(c.d(v)?)))),
             Div(a, c) => Div(
-                b(Sub(b(Mul(b(a.d(v)?), c.clone())), b(Mul(a.clone(), b(c.d(v)?))))),
+                b(Sub(
+                    b(Mul(b(a.d(v)?), c.clone())),
+                    b(Mul(a.clone(), b(c.d(v)?))),
+                )),
                 b(Pow(c.clone(), b(Num(2.0)))),
             ),
             Pow(base, exp) => {
                 if !exp.contains(v) {
                     // (f^n)' = n f^(n-1) f'
-                    Mul(b(Mul(exp.clone(), b(Pow(base.clone(), b(Sub(exp.clone(), b(Num(1.0)))))))), b(base.d(v)?))
+                    Mul(
+                        b(Mul(
+                            exp.clone(),
+                            b(Pow(base.clone(), b(Sub(exp.clone(), b(Num(1.0)))))),
+                        )),
+                        b(base.d(v)?),
+                    )
                 } else if !base.contains(v) {
                     // (a^g)' = a^g ln(a) g'
-                    Mul(b(Mul(b(self.clone()), b(Func("ln".into(), base.clone())))), b(exp.d(v)?))
+                    Mul(
+                        b(Mul(b(self.clone()), b(Func("ln".into(), base.clone())))),
+                        b(exp.d(v)?),
+                    )
                 } else {
                     // (f^g)' = f^g (g' ln f + g f'/f)
                     Mul(
                         b(self.clone()),
-                        b(Add(b(Mul(b(exp.d(v)?), b(Func("ln".into(), base.clone())))), b(Div(b(Mul(exp.clone(), b(base.d(v)?))), base.clone())))),
+                        b(Add(
+                            b(Mul(b(exp.d(v)?), b(Func("ln".into(), base.clone())))),
+                            b(Div(b(Mul(exp.clone(), b(base.d(v)?))), base.clone())),
+                        )),
                     )
                 }
             }
@@ -346,15 +391,29 @@ impl Expr {
                 let outer = match f.as_str() {
                     "sin" => Func("cos".into(), a.clone()),
                     "cos" => Neg(b(Func("sin".into(), a.clone()))),
-                    "tan" => Div(b(Num(1.0)), b(Pow(b(Func("cos".into(), a.clone())), b(Num(2.0))))),
+                    "tan" => Div(
+                        b(Num(1.0)),
+                        b(Pow(b(Func("cos".into(), a.clone())), b(Num(2.0)))),
+                    ),
                     "exp" => Func("exp".into(), a.clone()),
                     "ln" => Div(b(Num(1.0)), a.clone()),
-                    "log" => Div(b(Num(1.0)), b(Mul(a.clone(), b(Num(std::f64::consts::LN_10))))),
-                    "sqrt" => Div(b(Num(1.0)), b(Mul(b(Num(2.0)), b(Func("sqrt".into(), a.clone()))))),
+                    "log" => Div(
+                        b(Num(1.0)),
+                        b(Mul(a.clone(), b(Num(std::f64::consts::LN_10)))),
+                    ),
+                    "sqrt" => Div(
+                        b(Num(1.0)),
+                        b(Mul(b(Num(2.0)), b(Func("sqrt".into(), a.clone())))),
+                    ),
                     "asin" => Div(b(Num(1.0)), b(root_one_minus_sq(a))),
                     "acos" => Neg(b(Div(b(Num(1.0)), b(root_one_minus_sq(a))))),
-                    "atan" => Div(b(Num(1.0)), b(Add(b(Num(1.0)), b(Pow(a.clone(), b(Num(2.0))))))),
-                    other => return Err(MathError::Unsupported(format!("derivative of `{other}`"))),
+                    "atan" => Div(
+                        b(Num(1.0)),
+                        b(Add(b(Num(1.0)), b(Pow(a.clone(), b(Num(2.0)))))),
+                    ),
+                    other => {
+                        return Err(MathError::Unsupported(format!("derivative of `{other}`")));
+                    }
                 };
                 Mul(b(outer), b(inner))
             }
@@ -406,7 +465,11 @@ impl Expr {
                 (x, y) => Pow(x.into(), y.into()),
             },
             Func(f, a) => match s(a) {
-                Num(n) if Func(f.clone(), Num(n).into()).eval(&HashMap::new()).is_ok() => Num(Func(f.clone(), Num(n).into()).eval(&HashMap::new()).unwrap()),
+                Num(n) if Func(f.clone(), Num(n).into()).eval(&HashMap::new()).is_ok() => {
+                    Num(Func(f.clone(), Num(n).into())
+                        .eval(&HashMap::new())
+                        .unwrap())
+                }
                 e => Func(f.clone(), e.into()),
             },
         }
@@ -426,7 +489,13 @@ impl Expr {
 
 impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let wrap = |e: &Expr, min: u8| if e.prec() < min { format!("({e})") } else { e.to_string() };
+        let wrap = |e: &Expr, min: u8| {
+            if e.prec() < min {
+                format!("({e})")
+            } else {
+                e.to_string()
+            }
+        };
         match self {
             Num(n) => {
                 if n.fract() == 0.0 && n.abs() < 1e15 {
@@ -449,7 +518,13 @@ impl fmt::Display for Expr {
 
 /// `sqrt(1 - a^2)`
 fn root_one_minus_sq(a: &Expr) -> Expr {
-    Func("sqrt".into(), Box::new(Sub(Box::new(Num(1.0)), Box::new(Pow(Box::new(a.clone()), Box::new(Num(2.0)))))))
+    Func(
+        "sqrt".into(),
+        Box::new(Sub(
+            Box::new(Num(1.0)),
+            Box::new(Pow(Box::new(a.clone()), Box::new(Num(2.0)))),
+        )),
+    )
 }
 
 // ------------------------------------------------------------------ calculus
@@ -464,7 +539,17 @@ pub fn integrate(e: &Expr, var: &str, a: f64, b: f64) -> Result<f64, MathError> 
     }
     let (lo, hi, sign) = if a < b { (a, b, 1.0) } else { (b, a, -1.0) };
     let f = |x: f64| e.eval_at(var, x);
-    fn rec(f: &dyn Fn(f64) -> Result<f64, MathError>, a: f64, b: f64, fa: f64, fm: f64, fb: f64, whole: f64, eps: f64, depth: u32) -> Result<f64, MathError> {
+    fn rec(
+        f: &dyn Fn(f64) -> Result<f64, MathError>,
+        a: f64,
+        b: f64,
+        fa: f64,
+        fm: f64,
+        fb: f64,
+        whole: f64,
+        eps: f64,
+        depth: u32,
+    ) -> Result<f64, MathError> {
         let m = (a + b) / 2.0;
         let (lm, rm) = ((a + m) / 2.0, (m + b) / 2.0);
         let (flm, frm) = (f(lm)?, f(rm)?);
@@ -473,7 +558,8 @@ pub fn integrate(e: &Expr, var: &str, a: f64, b: f64) -> Result<f64, MathError> 
         if depth == 0 || (left + right - whole).abs() <= 15.0 * eps {
             return Ok(left + right + (left + right - whole) / 15.0);
         }
-        Ok(rec(f, a, m, fa, flm, fm, left, eps / 2.0, depth - 1)? + rec(f, m, b, fm, frm, fb, right, eps / 2.0, depth - 1)?)
+        Ok(rec(f, a, m, fa, flm, fm, left, eps / 2.0, depth - 1)?
+            + rec(f, m, b, fm, frm, fb, right, eps / 2.0, depth - 1)?)
     }
     let (fa, fb, fm) = (f(lo)?, f(hi)?, f((lo + hi) / 2.0)?);
     let whole = (hi - lo) / 6.0 * (fa + 4.0 * fm + fb);
@@ -498,14 +584,20 @@ pub fn limit(e: &Expr, var: &str, at: f64) -> Result<f64, MathError> {
     let (l, r) = (side(-1.0)?, side(1.0)?);
     let scale = l.abs().max(r.abs()).max(1.0);
     if (l - r).abs() > 1e-4 * scale {
-        return Err(MathError::Eval(format!("the limit does not exist (left {l}, right {r})")));
+        return Err(MathError::Eval(format!(
+            "the limit does not exist (left {l}, right {r})"
+        )));
     }
     if l.abs() > 1e8 {
         return Err(MathError::Eval("the limit diverges".into()));
     }
     let v = (l + r) / 2.0;
     // snap numerical noise to a clean integer
-    Ok(if (v - v.round()).abs() < 1e-5 { v.round() } else { v })
+    Ok(if (v - v.round()).abs() < 1e-5 {
+        v.round()
+    } else {
+        v
+    })
 }
 
 #[cfg(test)]
@@ -540,7 +632,18 @@ mod tests {
 
     #[test]
     fn errors() {
-        for bad in ["", "2+", "(1", "1)", "2 $ 3", "sin", "sin 3", "1..2", &"(".repeat(300), &"1+".repeat(600)] {
+        for bad in [
+            "",
+            "2+",
+            "(1",
+            "1)",
+            "2 $ 3",
+            "sin",
+            "sin 3",
+            "1..2",
+            &"(".repeat(300),
+            &"1+".repeat(600),
+        ] {
             assert!(parse(bad).is_err(), "{bad:?}");
         }
         assert!(parse("1/0").unwrap().eval(&HashMap::new()).is_err());
@@ -560,25 +663,47 @@ mod tests {
         assert_eq!(d("ln(x)"), "1/x");
         assert_eq!(d("sin(x)*x"), "cos(x)*x+sin(x)");
         // check numerically against finite differences for harder cases
-        for src in ["x^3 - 4x", "sin(x^2)", "x^x", "2^x", "x/(1+x^2)", "atan(x)*exp(-x)", "sqrt(x)/x", "tan(x)", "ln(x)*log(x)"] {
+        for src in [
+            "x^3 - 4x",
+            "sin(x^2)",
+            "x^x",
+            "2^x",
+            "x/(1+x^2)",
+            "atan(x)*exp(-x)",
+            "sqrt(x)/x",
+            "tan(x)",
+            "ln(x)*log(x)",
+        ] {
             let e = parse(src).unwrap();
             let de = e.derivative("x").unwrap();
             for x in [0.7, 1.3, 2.1] {
                 let h = 1e-6;
-                let numeric = (e.eval_at("x", x + h).unwrap() - e.eval_at("x", x - h).unwrap()) / (2.0 * h);
+                let numeric =
+                    (e.eval_at("x", x + h).unwrap() - e.eval_at("x", x - h).unwrap()) / (2.0 * h);
                 let symbolic = de.eval_at("x", x).unwrap();
-                assert!((numeric - symbolic).abs() < 1e-4 * numeric.abs().max(1.0), "{src} at {x}: {numeric} vs {symbolic}");
+                assert!(
+                    (numeric - symbolic).abs() < 1e-4 * numeric.abs().max(1.0),
+                    "{src} at {x}: {numeric} vs {symbolic}"
+                );
             }
         }
     }
 
     #[test]
     fn printing_roundtrips() {
-        for src in ["a-(b-c)", "(a+b)*c", "a/(b*c)", "-(a+b)", "(-a)^2", "a^b^c", "(a^b)^c"] {
+        for src in [
+            "a-(b-c)", "(a+b)*c", "a/(b*c)", "-(a+b)", "(-a)^2", "a^b^c", "(a^b)^c",
+        ] {
             let e = parse(src).unwrap();
             let again = parse(&e.to_string()).unwrap();
-            let vars: HashMap<String, f64> = [("a", 2.0), ("b", 3.0), ("c", 5.0)].iter().map(|(k, v)| (k.to_string(), *v)).collect();
-            assert!((e.eval(&vars).unwrap() - again.eval(&vars).unwrap()).abs() < 1e-9, "{src} -> {e}");
+            let vars: HashMap<String, f64> = [("a", 2.0), ("b", 3.0), ("c", 5.0)]
+                .iter()
+                .map(|(k, v)| (k.to_string(), *v))
+                .collect();
+            assert!(
+                (e.eval(&vars).unwrap() - again.eval(&vars).unwrap()).abs() < 1e-9,
+                "{src} -> {e}"
+            );
         }
     }
 
@@ -587,19 +712,41 @@ mod tests {
         let e = parse("x^2").unwrap();
         assert!((integrate(&e, "x", 0.0, 3.0).unwrap() - 9.0).abs() < 1e-8);
         assert!((integrate(&e, "x", 3.0, 0.0).unwrap() + 9.0).abs() < 1e-8);
-        assert!((integrate(&parse("sin(x)").unwrap(), "x", 0.0, std::f64::consts::PI).unwrap() - 2.0).abs() < 1e-8);
-        assert!((integrate(&parse("1/x").unwrap(), "x", 1.0, std::f64::consts::E).unwrap() - 1.0).abs() < 1e-8);
+        assert!(
+            (integrate(&parse("sin(x)").unwrap(), "x", 0.0, std::f64::consts::PI).unwrap() - 2.0)
+                .abs()
+                < 1e-8
+        );
+        assert!(
+            (integrate(&parse("1/x").unwrap(), "x", 1.0, std::f64::consts::E).unwrap() - 1.0).abs()
+                < 1e-8
+        );
         assert_eq!(integrate(&e, "x", 2.0, 2.0).unwrap(), 0.0);
-        assert!(integrate(&parse("1/x").unwrap(), "x", -1.0, 1.0).is_err(), "pole at 0 is reported");
+        assert!(
+            integrate(&parse("1/x").unwrap(), "x", -1.0, 1.0).is_err(),
+            "pole at 0 is reported"
+        );
         assert!(integrate(&e, "x", 0.0, f64::INFINITY).is_err());
     }
 
     #[test]
     fn limits() {
         assert_eq!(limit(&parse("sin(x)/x").unwrap(), "x", 0.0).unwrap(), 1.0);
-        assert_eq!(limit(&parse("(x^2-1)/(x-1)").unwrap(), "x", 1.0).unwrap(), 2.0);
-        assert!((limit(&parse("(1+x)^(1/x)").unwrap(), "x", 0.0).unwrap() - std::f64::consts::E).abs() < 1e-3);
-        assert!(limit(&parse("abs(x)/x").unwrap(), "x", 0.0).is_err(), "sides disagree");
-        assert!(limit(&parse("1/x^2").unwrap(), "x", 0.0).is_err(), "diverges");
+        assert_eq!(
+            limit(&parse("(x^2-1)/(x-1)").unwrap(), "x", 1.0).unwrap(),
+            2.0
+        );
+        assert!(
+            (limit(&parse("(1+x)^(1/x)").unwrap(), "x", 0.0).unwrap() - std::f64::consts::E).abs()
+                < 1e-3
+        );
+        assert!(
+            limit(&parse("abs(x)/x").unwrap(), "x", 0.0).is_err(),
+            "sides disagree"
+        );
+        assert!(
+            limit(&parse("1/x^2").unwrap(), "x", 0.0).is_err(),
+            "diverges"
+        );
     }
 }

@@ -31,7 +31,12 @@ pub fn hash_password(password: &str) -> String {
 pub fn hash_with(password: &str, iterations: u32) -> String {
     let salt = random_bytes(16);
     let h = pbkdf2(password.as_bytes(), &salt, iterations);
-    format!("pbkdf2-sha256${}${}${}", iterations, to_hex(&salt), to_hex(&h))
+    format!(
+        "pbkdf2-sha256${}${}${}",
+        iterations,
+        to_hex(&salt),
+        to_hex(&h)
+    )
 }
 
 /// Constant-time comparison of two byte strings.
@@ -47,7 +52,9 @@ pub fn verify_password(password: &str, stored: &str) -> bool {
     if parts.len() != 4 || parts[0] != "pbkdf2-sha256" {
         return false;
     }
-    let Ok(iterations) = parts[1].parse::<u32>() else { return false };
+    let Ok(iterations) = parts[1].parse::<u32>() else {
+        return false;
+    };
     let (Some(salt), Some(expected)) = (from_hex(parts[2]), from_hex(parts[3])) else {
         return false;
     };

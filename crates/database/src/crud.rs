@@ -21,15 +21,30 @@ pub struct CrudOptions {
 
 impl Default for CrudOptions {
     fn default() -> Self {
-        CrudOptions { list: true, create: true, read: true, update: true, delete: true, guard: None }
+        CrudOptions {
+            list: true,
+            create: true,
+            read: true,
+            update: true,
+            delete: true,
+            guard: None,
+        }
     }
 }
 
 impl CrudOptions {
     pub fn read_only() -> Self {
-        CrudOptions { create: false, update: false, delete: false, ..Default::default() }
+        CrudOptions {
+            create: false,
+            update: false,
+            delete: false,
+            ..Default::default()
+        }
     }
-    pub fn guard(mut self, g: impl Fn(&Request) -> Option<Response> + Send + Sync + 'static) -> Self {
+    pub fn guard(
+        mut self,
+        g: impl Fn(&Request) -> Option<Response> + Send + Sync + 'static,
+    ) -> Self {
         self.guard = Some(Arc::new(g));
         self
     }
@@ -75,13 +90,21 @@ pub fn crud<V: Record>(table: Table<V>, opts: CrudOptions) -> Router {
     if opts.list {
         let t = table.clone();
         let list: Arc<dyn Fn(&Request) -> Response + Send + Sync> = Arc::new(move |req| {
-            let body = if req.body.is_empty() { Value::object() } else { req.json().unwrap_or_else(|_| Value::object()) };
-            let pick = |name: &str| body.get(name).and_then(|v| v.as_u64()).or_else(|| req.query_param(name).and_then(|s| s.parse().ok()));
+            let body = if req.body.is_empty() {
+                Value::object()
+            } else {
+                req.json().unwrap_or_else(|_| Value::object())
+            };
+            let pick = |name: &str| {
+                body.get(name)
+                    .and_then(|v| v.as_u64())
+                    .or_else(|| req.query_param(name).and_then(|s| s.parse().ok()))
+            };
             let limit = pick("limit").unwrap_or(20).clamp(1, 500) as usize;
             let offset = pick("offset").unwrap_or(0) as usize;
             match t.list(offset, limit) {
                 Ok(items) => {
-                    let data: Vec<Value> = items.iter().map(|i| i.public_value()).collect();
+                    let data: Vec<Value> = items.iter().map(|i| i.list_value()).collect();
                     Response::json(&json_obj! {
                         "msg" => "Successfully found list",
                         "content" => json_obj! {"length" => data.len(), "limit" => limit, "offset" => offset, "data" => data},
@@ -90,7 +113,9 @@ pub fn crud<V: Record>(table: Table<V>, opts: CrudOptions) -> Router {
                 Err(e) => db_err(e),
             }
         });
-        r = r.post("/list", guarded(&opts, list.clone())).get("/list", guarded(&opts, list));
+        r = r
+            .post("/list", guarded(&opts, list.clone()))
+            .get("/list", guarded(&opts, list));
     }
     if opts.create {
         let t = table.clone();
@@ -100,22 +125,22 @@ pub fn crud<V: Record>(table: Table<V>, opts: CrudOptions) -> Router {
                 Ok(_) => return Response::bad_request("expected a json object"),
                 Err(e) => return Response::bad_request(e),
             };
-            if let Some(o) = body.as_object_mut() {
-                for h in V::hidden_fields() {
-                    o.remove(*h);
-                }
-            }
+            V::filter_input('c', &mut body);
             let id = Uuid::new_v4();
             body.set("id", id);
             if body.get("created_at").is_none() {
                 body.set("created_at", unix_now());
             }
+            V::apply_event('c', &mut body);
             let record = match V::from_value(&body) {
                 Ok(r) => r,
                 Err(e) => return Response::bad_request(e),
             };
             match t.create(&record) {
-                Ok(true) => Response::json(&json_obj! {"msg" => "Successfully created", "content" => id}).status(201),
+                Ok(true) => {
+                    Response::json(&json_obj! {"msg" => "Successfully created", "content" => id})
+                        .status(201)
+                }
                 Ok(false) => Response::error(409, "Already exists"),
                 Err(e) => db_err(e),
             }
@@ -126,17 +151,23 @@ pub fn crud<V: Record>(table: Table<V>, opts: CrudOptions) -> Router {
         let t = table.clone();
         let f: Arc<dyn Fn(&Request) -> Response + Send + Sync> = Arc::new(move |req| {
             let body = req.json().unwrap_or_else(|_| Value::object());
-            let id = match parse_id(&body).or_else(|e| req.query_param("id").and_then(Uuid::parse).ok_or(e)) {
+            let id = match parse_id(&body)
+                .or_else(|e| req.query_param("id").and_then(Uuid::parse).ok_or(e))
+            {
                 Ok(i) => i,
                 Err(e) => return e,
             };
             match t.get(&id) {
-                Ok(Some(v)) => Response::json(&json_obj! {"msg" => "Successfully found", "content" => v.public_value()}),
+                Ok(Some(v)) => Response::json(
+                    &json_obj! {"msg" => "Successfully found", "content" => v.public_value()},
+                ),
                 Ok(None) => Response::error(404, "Nothing found"),
                 Err(e) => db_err(e),
             }
         });
-        r = r.post("/read", guarded(&opts, f.clone())).get("/read", guarded(&opts, f));
+        r = r
+            .post("/read", guarded(&opts, f.clone()))
+            .get("/read", guarded(&opts, f));
     }
     if opts.update {
         let t = table.clone();
@@ -149,18 +180,25 @@ pub fn crud<V: Record>(table: Table<V>, opts: CrudOptions) -> Router {
                 Ok(i) => i,
                 Err(e) => return e,
             };
-            let Some(patch) = body.as_object() else { return Response::bad_request("expected a json object") };
+            let Some(patch) = body.as_object() else {
+                return Response::bad_request("expected a json object");
+            };
             let mut failure: Option<String> = None;
             let result = t.update(&id, |rec| {
                 let mut merged = rec.to_value();
                 if let Some(o) = merged.as_object_mut() {
                     for (k, v) in patch {
-                        if k == "id" || k == "created_at" || V::hidden_fields().contains(&k.as_str()) {
+                        if k == "id"
+                            || k == "created_at"
+                            || V::hidden_fields().contains(&k.as_str())
+                            || !V::allowed(k, 'u')
+                        {
                             continue;
                         }
                         o.insert(k.clone(), v.clone());
                     }
                 }
+                V::apply_event('u', &mut merged);
                 match V::from_value(&merged) {
                     Ok(new) => *rec = new,
                     Err(e) => failure = Some(e),
@@ -170,7 +208,9 @@ pub fn crud<V: Record>(table: Table<V>, opts: CrudOptions) -> Router {
                 return Response::bad_request(e);
             }
             match result {
-                Ok(Some(_)) => Response::json(&json_obj! {"msg" => "Successfully updated", "content" => id}),
+                Ok(Some(_)) => {
+                    Response::json(&json_obj! {"msg" => "Successfully updated", "content" => id})
+                }
                 Ok(None) => Response::error(404, "Nothing found"),
                 Err(e) => db_err(e),
             }
@@ -220,18 +260,38 @@ mod tests {
         let table: Table<Note> = Table::new(Database::memory().scope("t").unwrap()).unwrap();
         let r = crud(table.clone(), CrudOptions::default());
 
-        let c = call(&r, "/create", r#"{"title":"hello","secret":"nope","id":"ignored"}"#);
+        let c = call(
+            &r,
+            "/create",
+            r#"{"title":"hello","secret":"nope","id":"ignored"}"#,
+        );
         assert_eq!(c.status, 201, "{}", c.body_str());
-        let id = c.json_body().unwrap().get("content").unwrap().as_str().unwrap().to_string();
+        let id = c
+            .json_body()
+            .unwrap()
+            .get("content")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_string();
         let stored = table.get(&Uuid::parse(&id).unwrap()).unwrap().unwrap();
-        assert_eq!(stored.secret, "", "hidden fields cannot be set through crud");
+        assert_eq!(
+            stored.secret, "",
+            "hidden fields cannot be set through crud"
+        );
         assert!(stored.created_at > 0);
 
-        let read = call(&r, "/read", &format!(r#"{{"id":"{id}"}}"#)).json_body().unwrap();
+        let read = call(&r, "/read", &format!(r#"{{"id":"{id}"}}"#))
+            .json_body()
+            .unwrap();
         assert_eq!(read.path("content.title").unwrap().as_str(), Some("hello"));
         assert!(read.path("content.secret").is_none());
 
-        let up = call(&r, "/update", &format!(r#"{{"id":"{id}","title":"changed","created_at":5,"secret":"x"}}"#));
+        let up = call(
+            &r,
+            "/update",
+            &format!(r#"{{"id":"{id}","title":"changed","created_at":5,"secret":"x"}}"#),
+        );
         assert_eq!(up.status, 200);
         let n = table.get(&Uuid::parse(&id).unwrap()).unwrap().unwrap();
         assert_eq!(n.title, "changed");
@@ -242,15 +302,28 @@ mod tests {
         assert_eq!(list.path("content.length").unwrap().as_i64(), Some(1));
         assert_eq!(r.handle(Request::get("/list?limit=1")).status, 200);
 
-        assert_eq!(call(&r, "/delete", &format!(r#"{{"id":"{id}"}}"#)).status, 200);
-        assert_eq!(call(&r, "/delete", &format!(r#"{{"id":"{id}"}}"#)).status, 404);
-        assert_eq!(call(&r, "/read", &format!(r#"{{"id":"{id}"}}"#)).status, 404);
+        assert_eq!(
+            call(&r, "/delete", &format!(r#"{{"id":"{id}"}}"#)).status,
+            200
+        );
+        assert_eq!(
+            call(&r, "/delete", &format!(r#"{{"id":"{id}"}}"#)).status,
+            404
+        );
+        assert_eq!(
+            call(&r, "/read", &format!(r#"{{"id":"{id}"}}"#)).status,
+            404
+        );
     }
 
     #[test]
     fn validation_and_guard() {
         let table: Table<Note> = Table::new(Database::memory().scope("t").unwrap()).unwrap();
-        let r = crud(table, CrudOptions::default().guard(|req| (req.header("x-key") != Some("k")).then(Response::unauthorized)));
+        let r = crud(
+            table,
+            CrudOptions::default()
+                .guard(|req| (req.header("x-key") != Some("k")).then(Response::unauthorized)),
+        );
         let denied = r.handle(Request::post("/create", r#"{"title":"x"}"#));
         assert_eq!(denied.status, 401);
         let post = |p: &str, b: &str| r.handle(Request::post(p, b).with_header("x-key", "k"));

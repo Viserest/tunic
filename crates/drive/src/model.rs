@@ -54,12 +54,3 @@ pub struct Permission {
     pub level: Level,
     pub created_at: u64,
 }
-
-#[derive(Clone, Debug, PartialEq, Record)]
-pub struct Playlist {
-    pub id: Uuid,
-    pub owner: Uuid,
-    pub name: String,
-    pub file_ids: Vec<Uuid>,
-    pub created_at: u64,
-}

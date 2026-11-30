@@ -278,7 +278,11 @@ impl fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 pub fn parse(input: &str) -> Result<Value, ParseError> {
-    let mut p = Parser { s: input.as_bytes(), i: 0, depth: 0 };
+    let mut p = Parser {
+        s: input.as_bytes(),
+        i: 0,
+        depth: 0,
+    };
     p.ws();
     let v = p.value()?;
     p.ws();
@@ -296,7 +300,10 @@ struct Parser<'a> {
 
 impl Parser<'_> {
     fn err(&self, m: &str) -> ParseError {
-        ParseError { msg: m.to_string(), pos: self.i }
+        ParseError {
+            msg: m.to_string(),
+            pos: self.i,
+        }
     }
     fn ws(&mut self) {
         while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
@@ -406,14 +413,17 @@ impl Parser<'_> {
                 return Ok(Value::Int(i));
             }
         }
-        t.parse::<f64>().map(Value::Float).map_err(|_| self.err("bad number"))
+        t.parse::<f64>()
+            .map(Value::Float)
+            .map_err(|_| self.err("bad number"))
     }
 
     fn hex4(&mut self) -> Result<u32, ParseError> {
         if self.i + 4 > self.s.len() {
             return Err(self.err("bad \\u escape"));
         }
-        let t = std::str::from_utf8(&self.s[self.i..self.i + 4]).map_err(|_| self.err("bad \\u escape"))?;
+        let t = std::str::from_utf8(&self.s[self.i..self.i + 4])
+            .map_err(|_| self.err("bad \\u escape"))?;
         let v = u32::from_str_radix(t, 16).map_err(|_| self.err("bad \\u escape"))?;
         self.i += 4;
         Ok(v)
@@ -423,12 +433,16 @@ impl Parser<'_> {
         self.i += 1; // opening quote
         let mut out: Vec<u8> = Vec::new();
         loop {
-            let Some(&c) = self.s.get(self.i) else { return Err(self.err("unterminated string")) };
+            let Some(&c) = self.s.get(self.i) else {
+                return Err(self.err("unterminated string"));
+            };
             self.i += 1;
             match c {
                 b'"' => break,
                 b'\\' => {
-                    let Some(&e) = self.s.get(self.i) else { return Err(self.err("bad escape")) };
+                    let Some(&e) = self.s.get(self.i) else {
+                        return Err(self.err("bad escape"));
+                    };
                     self.i += 1;
                     let ch = match e {
                         b'"' => '"',
@@ -441,10 +455,14 @@ impl Parser<'_> {
                         b't' => '\t',
                         b'u' => {
                             let mut cp = self.hex4()?;
-                            if (0xD800..0xDC00).contains(&cp) && self.s[self.i..].starts_with(b"\\u") {
+                            if (0xD800..0xDC00).contains(&cp)
+                                && self.s[self.i..].starts_with(b"\\u")
+                            {
                                 self.i += 2;
                                 let lo = self.hex4()?;
-                                cp = 0x10000 + ((cp - 0xD800) << 10) + (lo.wrapping_sub(0xDC00) & 0x3ff);
+                                cp = 0x10000
+                                    + ((cp - 0xD800) << 10)
+                                    + (lo.wrapping_sub(0xDC00) & 0x3ff);
                             }
                             char::from_u32(cp).unwrap_or('\u{fffd}')
                         }

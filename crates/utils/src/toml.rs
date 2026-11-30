@@ -24,13 +24,18 @@ pub fn parse(input: &str) -> Result<Value, TomlError> {
     let mut array_table = false;
     for (n, raw) in input.lines().enumerate() {
         let line_no = n + 1;
-        let err = |m: &str| TomlError { line: line_no, msg: m.to_string() };
+        let err = |m: &str| TomlError {
+            line: line_no,
+            msg: m.to_string(),
+        };
         let line = strip_comment(raw).trim().to_string();
         if line.is_empty() {
             continue;
         }
         if let Some(h) = line.strip_prefix("[[") {
-            let h = h.strip_suffix("]]").ok_or_else(|| err("unterminated [[header]]"))?;
+            let h = h
+                .strip_suffix("]]")
+                .ok_or_else(|| err("unterminated [[header]]"))?;
             current = split_key(h).map_err(|m| err(&m))?;
             array_table = true;
             // append a fresh table to the array
@@ -40,7 +45,9 @@ pub fn parse(input: &str) -> Result<Value, TomlError> {
             }
             let last = current.last().ok_or_else(|| err("empty header"))?;
             let m = parent.as_object_mut().unwrap();
-            let arr = m.entry(last.clone()).or_insert_with(|| Value::Array(Vec::new()));
+            let arr = m
+                .entry(last.clone())
+                .or_insert_with(|| Value::Array(Vec::new()));
             match arr {
                 Value::Array(a) => a.push(Value::object()),
                 _ => return Err(err("key is not an array of tables")),
@@ -48,7 +55,9 @@ pub fn parse(input: &str) -> Result<Value, TomlError> {
             continue;
         }
         if let Some(h) = line.strip_prefix('[') {
-            let h = h.strip_suffix(']').ok_or_else(|| err("unterminated [header]"))?;
+            let h = h
+                .strip_suffix(']')
+                .ok_or_else(|| err("unterminated [header]"))?;
             current = split_key(h).map_err(|m| err(&m))?;
             array_table = false;
             let mut t = &mut root;
@@ -59,7 +68,10 @@ pub fn parse(input: &str) -> Result<Value, TomlError> {
         }
         let (k, v) = split_assign(&line).ok_or_else(|| err("expected key = value"))?;
         let key = split_key(k).map_err(|m| err(&m))?;
-        let mut p = ValParser { s: v.trim().as_bytes(), i: 0 };
+        let mut p = ValParser {
+            s: v.trim().as_bytes(),
+            i: 0,
+        };
         let val = p.value().map_err(|m| err(&m))?;
         p.ws();
         if p.i != p.s.len() {
@@ -77,7 +89,9 @@ pub fn parse(input: &str) -> Result<Value, TomlError> {
         for seg in &key[..key.len() - 1] {
             t = descend(t, seg);
         }
-        let m = t.as_object_mut().ok_or_else(|| err("cannot assign into non-table"))?;
+        let m = t
+            .as_object_mut()
+            .ok_or_else(|| err("cannot assign into non-table"))?;
         if m.contains_key(key.last().unwrap()) {
             return Err(err("duplicate key"));
         }
@@ -160,7 +174,11 @@ pub fn split_key(k: &str) -> Result<Vec<String>, String> {
                     if cur.trim().is_empty() && !was_quoted {
                         return Err("empty key segment".into());
                     }
-                    segs.push(if was_quoted { cur.clone() } else { cur.trim().to_string() });
+                    segs.push(if was_quoted {
+                        cur.clone()
+                    } else {
+                        cur.trim().to_string()
+                    });
                     cur.clear();
                     was_quoted = false;
                 }
@@ -175,7 +193,11 @@ pub fn split_key(k: &str) -> Result<Vec<String>, String> {
     if cur.trim().is_empty() && !was_quoted {
         return Err("empty key".into());
     }
-    segs.push(if was_quoted { cur } else { cur.trim().to_string() });
+    segs.push(if was_quoted {
+        cur
+    } else {
+        cur.trim().to_string()
+    });
     Ok(segs)
 }
 
@@ -217,7 +239,9 @@ impl ValParser<'_> {
                         c => out.push(c),
                     }
                 }
-                String::from_utf8(out).map(Value::Str).map_err(|_| "invalid utf-8".into())
+                String::from_utf8(out)
+                    .map(Value::Str)
+                    .map_err(|_| "invalid utf-8".into())
             }
             Some(b'\'') => {
                 self.i += 1;
@@ -286,7 +310,10 @@ impl ValParser<'_> {
                 while self.i < self.s.len() && !matches!(self.s[self.i], b',' | b']' | b'}') {
                     self.i += 1;
                 }
-                let t = std::str::from_utf8(&self.s[start..self.i]).unwrap().trim().replace('_', "");
+                let t = std::str::from_utf8(&self.s[start..self.i])
+                    .unwrap()
+                    .trim()
+                    .replace('_', "");
                 match t.as_str() {
                     "true" => Ok(Value::Bool(true)),
                     "false" => Ok(Value::Bool(false)),
@@ -341,10 +368,22 @@ port = 54000
         )
         .unwrap();
         assert_eq!(v.path("router.enabled").unwrap().as_bool(), Some(true));
-        assert_eq!(v.path("router.protocols.gemini").unwrap().as_i64(), Some(1965));
-        assert_eq!(v.path("router.access.admin").unwrap().as_str(), Some("10.1.0.0/16"));
         assert_eq!(
-            v.get("router").unwrap().get("reverse-proxy").unwrap().get("example.com").unwrap().as_str(),
+            v.path("router.protocols.gemini").unwrap().as_i64(),
+            Some(1965)
+        );
+        assert_eq!(
+            v.path("router.access.admin").unwrap().as_str(),
+            Some("10.1.0.0/16")
+        );
+        assert_eq!(
+            v.get("router")
+                .unwrap()
+                .get("reverse-proxy")
+                .unwrap()
+                .get("example.com")
+                .unwrap()
+                .as_str(),
             Some("localhost:2455")
         );
         assert_eq!(v.path("database.port").unwrap().as_i64(), Some(54000));

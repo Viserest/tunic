@@ -21,7 +21,11 @@ fn main() {
         .users("my-app/accounts")
         .files("my-app/files")
         .table::<Note>("my-app/notes", "/notes")
-        .router(Router::new().get("/ping", |_: &Request| Response::text("pong")).tagged("public"))
+        .router(
+            Router::new()
+                .get("/ping", |_: &Request| Response::text("pong"))
+                .tagged("public"),
+        )
         .on_start("hello", |ctx| {
             let db = ctx.scope("my-app/hello")?;
             ctx.link("Hello", "/hello");

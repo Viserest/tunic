@@ -23,7 +23,10 @@ impl TaskRegistry {
         let mut r = Self::empty();
         r.register("echo", |p| Ok(p.clone()));
         r.register("sleep", |p| {
-            let ms = p.get("ms").and_then(|m| m.as_u64()).ok_or("`ms` is required")?;
+            let ms = p
+                .get("ms")
+                .and_then(|m| m.as_u64())
+                .ok_or("`ms` is required")?;
             if ms > 60_000 {
                 return Err("sleep is limited to 60000 ms".into());
             }
@@ -33,7 +36,10 @@ impl TaskRegistry {
         r.register("primes", primes);
         r.register("pi", pi);
         r.register("sha256_chain", |p| {
-            let data = p.get("data").and_then(|d| d.as_str()).ok_or("`data` is required")?;
+            let data = p
+                .get("data")
+                .and_then(|d| d.as_str())
+                .ok_or("`data` is required")?;
             let rounds = p.get("rounds").and_then(|r| r.as_u64()).unwrap_or(1);
             if rounds == 0 || rounds > 50_000_000 {
                 return Err("`rounds` must be 1..=50000000".into());
@@ -45,13 +51,20 @@ impl TaskRegistry {
             Ok(Value::Str(to_hex(&h)))
         });
         r.register("wordcount", |p| {
-            let t = p.get("text").and_then(|t| t.as_str()).ok_or("`text` is required")?;
+            let t = p
+                .get("text")
+                .and_then(|t| t.as_str())
+                .ok_or("`text` is required")?;
             Ok(Value::Int(t.split_whitespace().count() as i64))
         });
         r
     }
 
-    pub fn register(&mut self, kind: &str, f: impl Fn(&Value) -> Result<Value, String> + Send + Sync + 'static) -> &mut Self {
+    pub fn register(
+        &mut self,
+        kind: &str,
+        f: impl Fn(&Value) -> Result<Value, String> + Send + Sync + 'static,
+    ) -> &mut Self {
         self.tasks.insert(kind.to_string(), Arc::new(f));
         self
     }
@@ -68,8 +81,12 @@ impl TaskRegistry {
 
     /// Run a task, turning panics into errors.
     pub fn run(&self, kind: &str, payload: &Value) -> Result<Value, String> {
-        let f = self.tasks.get(kind).ok_or_else(|| format!("unknown task kind `{kind}`"))?;
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(payload))).unwrap_or_else(|_| Err("task panicked".into()))
+        let f = self
+            .tasks
+            .get(kind)
+            .ok_or_else(|| format!("unknown task kind `{kind}`"))?;
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(payload)))
+            .unwrap_or_else(|_| Err("task panicked".into()))
     }
 }
 
@@ -77,13 +94,21 @@ impl TaskRegistry {
 pub const MAX_PRIME_SPAN: u64 = 100_000_000;
 
 fn primes(p: &Value) -> Result<Value, String> {
-    let start = p.get("start").and_then(|v| v.as_u64()).ok_or("`start` is required")?;
-    let end = p.get("end").and_then(|v| v.as_u64()).ok_or("`end` is required")?;
+    let start = p
+        .get("start")
+        .and_then(|v| v.as_u64())
+        .ok_or("`start` is required")?;
+    let end = p
+        .get("end")
+        .and_then(|v| v.as_u64())
+        .ok_or("`end` is required")?;
     if end < start {
         return Err("`end` must be >= `start`".into());
     }
     if end - start > MAX_PRIME_SPAN {
-        return Err(format!("range too large for one job (max {MAX_PRIME_SPAN}); submit a batch"));
+        return Err(format!(
+            "range too large for one job (max {MAX_PRIME_SPAN}); submit a batch"
+        ));
     }
     if end > 1u64 << 40 {
         return Err("`end` is limited to 2^40".into());
@@ -125,7 +150,10 @@ pub fn count_primes(start: u64, end: u64) -> u64 {
 }
 
 fn pi(p: &Value) -> Result<Value, String> {
-    let samples = p.get("samples").and_then(|v| v.as_u64()).ok_or("`samples` is required")?;
+    let samples = p
+        .get("samples")
+        .and_then(|v| v.as_u64())
+        .ok_or("`samples` is required")?;
     let seed = p.get("seed").and_then(|v| v.as_u64()).unwrap_or(1);
     if samples > 2_000_000_000 {
         return Err("`samples` is limited to 2e9 per job".into());
@@ -161,24 +189,45 @@ mod tests {
         assert_eq!(count_primes(90, 100), 1); // 97
         assert_eq!(count_primes(100, 90), 0);
         // segments add up
-        assert_eq!(count_primes(0, 50_000) + count_primes(50_000, 100_000), 9592);
+        assert_eq!(
+            count_primes(0, 50_000) + count_primes(50_000, 100_000),
+            9592
+        );
     }
 
     #[test]
     fn builtin_tasks() {
         let r = TaskRegistry::new();
         assert_eq!(r.run("echo", &Value::Int(4)), Ok(Value::Int(4)));
-        assert_eq!(r.run("primes", &json_obj! {"start" => 0, "end" => 1000}), Ok(Value::Int(168)));
-        assert!(r.run("primes", &json_obj! {"start" => 0, "end" => 10_000_000_000u64}).is_err());
+        assert_eq!(
+            r.run("primes", &json_obj! {"start" => 0, "end" => 1000}),
+            Ok(Value::Int(168))
+        );
+        assert!(
+            r.run(
+                "primes",
+                &json_obj! {"start" => 0, "end" => 10_000_000_000u64}
+            )
+            .is_err()
+        );
         assert!(r.run("nope", &Value::Null).unwrap_err().contains("unknown"));
         assert_eq!(
             r.run("sha256_chain", &json_obj! {"data" => "abc"}),
-            Ok(Value::from("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+            Ok(Value::from(
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            ))
         );
-        assert_eq!(r.run("wordcount", &json_obj! {"text" => "a b  c\nd"}), Ok(Value::Int(4)));
+        assert_eq!(
+            r.run("wordcount", &json_obj! {"text" => "a b  c\nd"}),
+            Ok(Value::Int(4))
+        );
         let a = r.run("pi", &json_obj! {"samples" => 1000, "seed" => 3});
         assert_eq!(a, r.run("pi", &json_obj! {"samples" => 1000, "seed" => 3}));
-        let hits = r.run("pi", &json_obj! {"samples" => 400_000, "seed" => 1}).unwrap().as_f64().unwrap();
+        let hits = r
+            .run("pi", &json_obj! {"samples" => 400_000, "seed" => 1})
+            .unwrap()
+            .as_f64()
+            .unwrap();
         assert!((4.0 * hits / 400_000.0 - std::f64::consts::PI).abs() < 0.02);
     }
 
@@ -186,6 +235,10 @@ mod tests {
     fn panics_are_contained() {
         let mut r = TaskRegistry::empty();
         r.register("boom", |_| panic!("x"));
-        assert!(r.run("boom", &Value::Null).unwrap_err().contains("panicked"));
+        assert!(
+            r.run("boom", &Value::Null)
+                .unwrap_err()
+                .contains("panicked")
+        );
     }
 }

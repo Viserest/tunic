@@ -66,12 +66,26 @@ impl Reduce {
                     }
                     Ok(Value::Int(t))
                 } else {
-                    results.iter().map(|r| r.as_f64().ok_or_else(|| "cannot sum non-numbers".to_string())).sum::<Result<f64, _>>().map(Value::Float)
+                    results
+                        .iter()
+                        .map(|r| {
+                            r.as_f64()
+                                .ok_or_else(|| "cannot sum non-numbers".to_string())
+                        })
+                        .sum::<Result<f64, _>>()
+                        .map(Value::Float)
                 }
             }
             Reduce::Max | Reduce::Min => {
-                let nums: Vec<f64> = results.iter().map(|r| r.as_f64().ok_or_else(|| "non-number result".to_string())).collect::<Result<_, _>>()?;
-                let pick = if *self == Reduce::Max { nums.iter().cloned().fold(f64::MIN, f64::max) } else { nums.iter().cloned().fold(f64::MAX, f64::min) };
+                let nums: Vec<f64> = results
+                    .iter()
+                    .map(|r| r.as_f64().ok_or_else(|| "non-number result".to_string()))
+                    .collect::<Result<_, _>>()?;
+                let pick = if *self == Reduce::Max {
+                    nums.iter().cloned().fold(f64::MIN, f64::max)
+                } else {
+                    nums.iter().cloned().fold(f64::MAX, f64::min)
+                };
                 let idx = nums.iter().position(|n| *n == pick).unwrap();
                 Ok(results[idx].clone())
             }
@@ -134,18 +148,44 @@ mod tests {
         assert_eq!(Reduce::Sum.apply(&ints), Ok(Value::Int(6)));
         assert_eq!(Reduce::Max.apply(&ints), Ok(Value::Int(3)));
         assert_eq!(Reduce::Min.apply(&ints), Ok(Value::Int(1)));
-        assert_eq!(Reduce::Sum.apply(&[Value::Int(1), Value::Float(0.5)]), Ok(Value::Float(1.5)));
+        assert_eq!(
+            Reduce::Sum.apply(&[Value::Int(1), Value::Float(0.5)]),
+            Ok(Value::Float(1.5))
+        );
         assert!(Reduce::Sum.apply(&[Value::from("x")]).is_err());
-        assert_eq!(Reduce::Concat.apply(&ints).unwrap().as_array().unwrap().len(), 3);
-        assert!(Reduce::Sum.apply(&[Value::Int(i64::MAX), Value::Int(1)]).is_err());
+        assert_eq!(
+            Reduce::Concat
+                .apply(&ints)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+        assert!(
+            Reduce::Sum
+                .apply(&[Value::Int(i64::MAX), Value::Int(1)])
+                .is_err()
+        );
     }
 
     #[test]
     fn job_record_roundtrip() {
         let j = Job {
-            id: Uuid::new_v4(), batch_id: None, kind: "echo".into(), payload: Value::Int(1), state: JobState::Queued,
-            worker: None, attempts: 0, max_attempts: 3, created_at: 5, started_at: 0, finished_at: 0, lease_expires_at: 0,
-            result: None, error: None,
+            id: Uuid::new_v4(),
+            batch_id: None,
+            kind: "echo".into(),
+            payload: Value::Int(1),
+            state: JobState::Queued,
+            worker: None,
+            attempts: 0,
+            max_attempts: 3,
+            created_at: 5,
+            started_at: 0,
+            finished_at: 0,
+            lease_expires_at: 0,
+            result: None,
+            error: None,
         };
         assert_eq!(Job::from_value(&j.to_value()).unwrap(), j);
     }

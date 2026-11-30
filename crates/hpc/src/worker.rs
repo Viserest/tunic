@@ -6,7 +6,7 @@ use database::Uuid;
 use p2p::Node;
 use utils::{Shutdown, Value, json_obj, lock};
 
-use crate::{ROLE_SCHEDULER, ROLE_WORKER, SERVICE, TaskRegistry};
+use crate::{ROLE_WORKER, SERVICE, TaskRegistry};
 
 #[derive(Clone, Debug)]
 pub struct WorkerConfig {
@@ -20,17 +20,22 @@ pub struct WorkerConfig {
     pub heartbeat_interval: Duration,
     /// Fixed scheduler address; otherwise any mesh peer with the `hpc-scheduler` role is used.
     pub scheduler: Option<String>,
+    /// Cluster this worker belongs to (empty = the unnamed cluster).
+    pub cluster: String,
 }
 
 impl Default for WorkerConfig {
     fn default() -> Self {
         WorkerConfig {
             name: String::new(),
-            threads: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+            threads: std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1),
             kinds: Vec::new(),
             poll_interval: Duration::from_millis(500),
             heartbeat_interval: Duration::from_secs(10),
             scheduler: None,
+            cluster: String::new(),
         }
     }
 }
@@ -56,7 +61,11 @@ impl Worker {
     }
 
     fn scheduler_addr(node: &Node, cfg: &WorkerConfig) -> Option<String> {
-        cfg.scheduler.clone().or_else(|| node.peers_with_role(ROLE_SCHEDULER).into_iter().find_map(|p| p.addr))
+        cfg.scheduler.clone().or_else(|| {
+            node.peers_with_role(&crate::scheduler_role(&cfg.cluster))
+                .into_iter()
+                .find_map(|p| p.addr)
+        })
     }
 
     /// Start the worker threads (they stop when `shutdown` triggers).
@@ -68,7 +77,12 @@ impl Worker {
 
         for i in 0..me.cfg.threads {
             let (me, sd, active) = (me.clone(), shutdown.clone(), active.clone());
-            handles.push(std::thread::Builder::new().name(format!("hpc-worker-{i}")).spawn(move || me.run_loop(&sd, &active)).expect("spawn worker"));
+            handles.push(
+                std::thread::Builder::new()
+                    .name(format!("hpc-worker-{i}"))
+                    .spawn(move || me.run_loop(&sd, &active))
+                    .expect("spawn worker"),
+            );
         }
 
         // heartbeat keeps leases alive for long jobs and tells the dashboard we exist
@@ -96,7 +110,11 @@ impl Worker {
     }
 
     fn run_loop(&self, sd: &Shutdown, active: &Mutex<Vec<Uuid>>) {
-        let kinds: Vec<String> = if self.cfg.kinds.is_empty() { self.tasks.kinds() } else { self.cfg.kinds.clone() };
+        let kinds: Vec<String> = if self.cfg.kinds.is_empty() {
+            self.tasks.kinds()
+        } else {
+            self.cfg.kinds.clone()
+        };
         while !sd.is_triggered() {
             let Some(addr) = Self::scheduler_addr(&self.node, &self.cfg) else {
                 sd.sleep(self.cfg.poll_interval);
@@ -117,7 +135,10 @@ impl Worker {
                 sd.sleep(self.cfg.poll_interval);
                 continue;
             };
-            let (Some(id), Some(kind)) = (job.get("id").and_then(|i| i.as_str()).and_then(Uuid::parse), job.get("kind").and_then(|k| k.as_str())) else {
+            let (Some(id), Some(kind)) = (
+                job.get("id").and_then(|i| i.as_str()).and_then(Uuid::parse),
+                job.get("kind").and_then(|k| k.as_str()),
+            ) else {
                 continue;
             };
             lock(active).push(id);
@@ -125,12 +146,28 @@ impl Worker {
             let outcome = self.tasks.run(kind, &payload);
             lock(active).retain(|j| *j != id);
             let (method, body) = match outcome {
-                Ok(r) => ("complete", json_obj! {"job" => id, "worker" => self.cfg.name.as_str(), "result" => r}),
-                Err(e) => ("fail", json_obj! {"job" => id, "worker" => self.cfg.name.as_str(), "error" => e}),
+                Ok(r) => (
+                    "complete",
+                    json_obj! {"job" => id, "worker" => self.cfg.name.as_str(), "result" => r},
+                ),
+                Err(e) => (
+                    "fail",
+                    json_obj! {"job" => id, "worker" => self.cfg.name.as_str(), "error" => e},
+                ),
             };
             // reporting must survive a brief scheduler outage
             for attempt in 0..5 {
-                if self.node.call_timeout(&addr, SERVICE, method, body.clone(), Duration::from_secs(10)).is_ok() {
+                if self
+                    .node
+                    .call_timeout(
+                        &addr,
+                        SERVICE,
+                        method,
+                        body.clone(),
+                        Duration::from_secs(10),
+                    )
+                    .is_ok()
+                {
                     break;
                 }
                 if sd.sleep(Duration::from_millis(200 * (attempt + 1))) {

@@ -32,6 +32,17 @@ pub use worker::{Worker, WorkerConfig};
 
 /// Role advertised by nodes running a scheduler.
 pub const ROLE_SCHEDULER: &str = "hpc-scheduler";
+
+/// The mesh role a scheduler of `cluster` advertises: `hpc-scheduler` for the unnamed cluster,
+/// `hpc-scheduler/<cluster>` otherwise. Workers only talk to schedulers of their own cluster, so
+/// several clusters can share one mesh.
+pub fn scheduler_role(cluster: &str) -> String {
+    if cluster.is_empty() {
+        ROLE_SCHEDULER.to_string()
+    } else {
+        format!("{ROLE_SCHEDULER}/{cluster}")
+    }
+}
 /// Role advertised by nodes running workers.
 pub const ROLE_WORKER: &str = "hpc-worker";
 /// Name of the mesh service the scheduler registers.

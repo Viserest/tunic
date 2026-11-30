@@ -36,6 +36,7 @@ extern crate self as database;
 
 mod backend;
 mod crud;
+mod distribute;
 mod error;
 mod field;
 mod record;
@@ -47,6 +48,7 @@ mod wire;
 
 pub use backend::{Backend, Entry, LocalBackend, RoutedBackend, replicate};
 pub use crud::{CrudOptions, crud};
+pub use distribute::{CachedBackend, CallBackend, MirrorBackend, ShardedBackend, serve_call};
 pub use error::DbError;
 pub use field::FieldValue;
 pub use proc_macros::Record;
@@ -56,3 +58,24 @@ pub use scope::{Database, Scope};
 pub use server::{DbServer, Tokens};
 pub use table::Table;
 pub use utils::{Uuid, Value};
+
+/// Helpers the `#[derive(Record)]` expansion calls. Not part of the public API.
+#[doc(hidden)]
+pub mod derive_support {
+    use crate::{FieldValue, Value};
+
+    /// `#[tunic_event(on_c(|current| value))]`: the hook receives the document's current value
+    /// of the field (`Null` when absent) and returns the new one.
+    pub fn event<R: FieldValue>(current: Value, f: impl FnOnce(Value) -> R) -> Value {
+        f(current).to_value()
+    }
+
+    /// `#[tunic_version(v2:u(|old: OldType| Ok(new)))]`: convert a stored value to the new type.
+    pub fn convert<A: FieldValue, B: FieldValue>(
+        old: &Value,
+        f: impl FnOnce(A) -> Result<B, String>,
+    ) -> Result<Value, String> {
+        let a = A::from_value(old).map_err(|e| format!("old value: {e}"))?;
+        Ok(f(a)?.to_value())
+    }
+}

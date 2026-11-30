@@ -17,7 +17,11 @@ pub struct Table<V: Record> {
 
 impl<V: Record> Clone for Table<V> {
     fn clone(&self) -> Self {
-        Table { db: self.db.clone(), lock: self.lock.clone(), _p: PhantomData }
+        Table {
+            db: self.db.clone(),
+            lock: self.lock.clone(),
+            _p: PhantomData,
+        }
     }
 }
 
@@ -28,7 +32,11 @@ impl<V: Record> Table<V> {
             return Err(DbError::ScopeRequired);
         }
         let lock = db.collection_lock(V::COLLECTION)?;
-        Ok(Table { db, lock, _p: PhantomData })
+        Ok(Table {
+            db,
+            lock,
+            _p: PhantomData,
+        })
     }
 
     pub fn database(&self) -> &Database {
@@ -36,13 +44,29 @@ impl<V: Record> Table<V> {
     }
 
     fn decode(id: &str, v: &utils::Value) -> Result<V, DbError> {
-        V::from_value(v).map_err(|e| DbError::Invalid(format!("{}/{id}: {e}", V::COLLECTION)))
+        let bad = |e: String| DbError::Invalid(format!("{}/{id}: {e}", V::COLLECTION));
+        let stored = v.get("_v").and_then(|x| x.as_u64()).unwrap_or(1) as u32;
+        if stored < V::VERSION {
+            let mut doc = v.clone();
+            V::migrate(&mut doc, stored).map_err(bad)?;
+            return V::from_value(&doc).map_err(bad);
+        }
+        V::from_value(v).map_err(bad)
+    }
+
+    fn encode(v: &V) -> utils::Value {
+        let mut doc = v.to_value();
+        if V::VERSION > 1 {
+            doc.set("_v", V::VERSION as u64);
+        }
+        doc
     }
 
     /// Insert or overwrite.
     pub fn insert(&self, v: &V) -> Result<(), DbError> {
         let _g = lock(&self.lock);
-        self.db.put(V::COLLECTION, &v.id().to_string(), &v.to_value())
+        self.db
+            .put(V::COLLECTION, &v.id().to_string(), &Self::encode(v))
     }
 
     /// Insert only if the id is free. Returns `false` if it already exists.
@@ -52,26 +76,31 @@ impl<V: Record> Table<V> {
         if self.db.get(V::COLLECTION, &id)?.is_some() {
             return Ok(false);
         }
-        self.db.put(V::COLLECTION, &id, &v.to_value())?;
+        self.db.put(V::COLLECTION, &id, &Self::encode(v))?;
         Ok(true)
     }
 
     pub fn get(&self, id: &Uuid) -> Result<Option<V>, DbError> {
         let id = id.to_string();
-        self.db.get(V::COLLECTION, &id)?.map(|v| Self::decode(&id, &v)).transpose()
+        self.db
+            .get(V::COLLECTION, &id)?
+            .map(|v| Self::decode(&id, &v))
+            .transpose()
     }
 
     /// Atomically modify a record. Returns the new value, or `None` if it does not exist.
     pub fn update(&self, id: &Uuid, f: impl FnOnce(&mut V)) -> Result<Option<V>, DbError> {
         let _g = lock(&self.lock);
         let sid = id.to_string();
-        let Some(raw) = self.db.get(V::COLLECTION, &sid)? else { return Ok(None) };
+        let Some(raw) = self.db.get(V::COLLECTION, &sid)? else {
+            return Ok(None);
+        };
         let mut v = Self::decode(&sid, &raw)?;
         f(&mut v);
         if v.id() != *id {
             return Err(DbError::Invalid("a record's id cannot change".into()));
         }
-        self.db.put(V::COLLECTION, &sid, &v.to_value())?;
+        self.db.put(V::COLLECTION, &sid, &Self::encode(&v))?;
         Ok(Some(v))
     }
 
@@ -81,7 +110,11 @@ impl<V: Record> Table<V> {
     }
 
     pub fn all(&self) -> Result<Vec<V>, DbError> {
-        self.db.list(V::COLLECTION)?.iter().map(|(id, v)| Self::decode(id, v)).collect()
+        self.db
+            .list(V::COLLECTION)?
+            .iter()
+            .map(|(id, v)| Self::decode(id, v))
+            .collect()
     }
 
     pub fn count(&self) -> Result<usize, DbError> {
@@ -90,7 +123,13 @@ impl<V: Record> Table<V> {
 
     /// A page of records ordered by id.
     pub fn list(&self, offset: usize, limit: usize) -> Result<Vec<V>, DbError> {
-        self.db.list(V::COLLECTION)?.iter().skip(offset).take(limit).map(|(id, v)| Self::decode(id, v)).collect()
+        self.db
+            .list(V::COLLECTION)?
+            .iter()
+            .skip(offset)
+            .take(limit)
+            .map(|(id, v)| Self::decode(id, v))
+            .collect()
     }
 
     pub fn find(&self, pred: impl Fn(&V) -> bool) -> Result<Vec<V>, DbError> {
@@ -121,7 +160,14 @@ mod tests {
     }
 
     fn w(name: &str) -> Widget {
-        Widget { id: Uuid::new_v4(), name: name.into(), count: 0, tags: vec!["a".into()], owner: None, secret: "s3cret".into() }
+        Widget {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            count: 0,
+            tags: vec!["a".into()],
+            owner: None,
+            secret: "s3cret".into(),
+        }
     }
 
     fn table() -> Table<Widget> {

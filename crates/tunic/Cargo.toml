@@ -18,4 +18,5 @@ calendar = { path = "../calendar" }
 food = { path = "../food" }
 intelligence = { path = "../intelligence" }
 messages = { path = "../messages" }
+media = { path = "../media" }
 hpc = { path = "../hpc" }

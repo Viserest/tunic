@@ -12,6 +12,6 @@ mod owned;
 mod service;
 mod web;
 
-pub use owned::{Owned, owned_crud};
+pub use owned::{Owned, acting_user, owned_crud};
 pub use service::{Session, User, Users, UsersConfig};
 pub use web::router;

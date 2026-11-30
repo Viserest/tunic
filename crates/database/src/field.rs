@@ -42,7 +42,9 @@ impl FieldValue for f32 {
         Value::Float(*self as f64)
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        v.as_f64().map(|f| f as f32).ok_or_else(|| "expected a number".into())
+        v.as_f64()
+            .map(|f| f as f32)
+            .ok_or_else(|| "expected a number".into())
     }
 }
 impl FieldValue for bool {
@@ -58,7 +60,9 @@ impl FieldValue for String {
         Value::Str(self.clone())
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        v.as_str().map(String::from).ok_or_else(|| "expected a string".into())
+        v.as_str()
+            .map(String::from)
+            .ok_or_else(|| "expected a string".into())
     }
 }
 impl FieldValue for Uuid {
@@ -66,7 +70,8 @@ impl FieldValue for Uuid {
         Value::Str(self.to_string())
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        Uuid::parse(v.as_str().ok_or("expected a uuid string")?).ok_or_else(|| "invalid uuid".into())
+        Uuid::parse(v.as_str().ok_or("expected a uuid string")?)
+            .ok_or_else(|| "invalid uuid".into())
     }
 }
 impl FieldValue for Value {
@@ -97,7 +102,11 @@ impl<T: FieldValue> FieldValue for Option<T> {
         }
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        if v.is_null() { Ok(None) } else { T::from_value(v).map(Some) }
+        if v.is_null() {
+            Ok(None)
+        } else {
+            T::from_value(v).map(Some)
+        }
     }
     fn from_missing() -> Result<Self, String> {
         Ok(None)
@@ -108,7 +117,11 @@ impl<T: FieldValue> FieldValue for Vec<T> {
         Value::Array(self.iter().map(FieldValue::to_value).collect())
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        v.as_array().ok_or("expected an array")?.iter().map(T::from_value).collect()
+        v.as_array()
+            .ok_or("expected an array")?
+            .iter()
+            .map(T::from_value)
+            .collect()
     }
 }
 impl<T: FieldValue + Hash + Eq> FieldValue for HashSet<T> {
@@ -116,23 +129,43 @@ impl<T: FieldValue + Hash + Eq> FieldValue for HashSet<T> {
         Value::Array(self.iter().map(FieldValue::to_value).collect())
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        v.as_array().ok_or("expected an array")?.iter().map(T::from_value).collect()
+        v.as_array()
+            .ok_or("expected an array")?
+            .iter()
+            .map(T::from_value)
+            .collect()
     }
 }
 impl<T: FieldValue> FieldValue for BTreeMap<String, T> {
     fn to_value(&self) -> Value {
-        Value::Object(self.iter().map(|(k, v)| (k.clone(), v.to_value())).collect())
+        Value::Object(
+            self.iter()
+                .map(|(k, v)| (k.clone(), v.to_value()))
+                .collect(),
+        )
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        v.as_object().ok_or("expected an object")?.iter().map(|(k, v)| Ok((k.clone(), T::from_value(v)?))).collect()
+        v.as_object()
+            .ok_or("expected an object")?
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), T::from_value(v)?)))
+            .collect()
     }
 }
 impl<T: FieldValue> FieldValue for HashMap<String, T> {
     fn to_value(&self) -> Value {
-        Value::Object(self.iter().map(|(k, v)| (k.clone(), v.to_value())).collect())
+        Value::Object(
+            self.iter()
+                .map(|(k, v)| (k.clone(), v.to_value()))
+                .collect(),
+        )
     }
     fn from_value(v: &Value) -> Result<Self, String> {
-        v.as_object().ok_or("expected an object")?.iter().map(|(k, v)| Ok((k.clone(), T::from_value(v)?))).collect()
+        v.as_object()
+            .ok_or("expected an object")?
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), T::from_value(v)?)))
+            .collect()
     }
 }
 
@@ -165,7 +198,10 @@ mod tests {
 
     #[test]
     fn primitives_roundtrip() {
-        assert_eq!(u64::from_value(&1234567890123u64.to_value()), Ok(1234567890123));
+        assert_eq!(
+            u64::from_value(&1234567890123u64.to_value()),
+            Ok(1234567890123)
+        );
         assert!(u8::from_value(&Value::Int(300)).is_err());
         assert!(u64::from_value(&Value::Int(-1)).is_err());
         assert_eq!(Option::<String>::from_value(&Value::Null), Ok(None));

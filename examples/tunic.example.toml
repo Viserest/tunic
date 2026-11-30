@@ -18,10 +18,13 @@ gopher = 7070
 [router.tags]
 all = true
 
-# Tag "public": everyone. Tag "admin": only this network. (Default for admin: loopback only.)
+# Tags are hierarchical (calendar/public, calendar/apis, ...). With all = false list what runs:
+# enabled = ["user/public", "user/authed", "calendar"]
+# The most specific pattern wins. `admin` also covers every `<feature>/admin`. Default for admin
+# and internal tags: loopback only.
 [router.access]
-public = "0.0.0.0"
 admin = "10.1.0.0/16"
+"calendar/apis" = "0.0.0.0"
 
 # Reverse proxy works like caddy or nginx
 [router.reverse-proxy]
@@ -55,3 +58,15 @@ quota-mb = 0
 port = 7000
 # join = ["10.0.0.1:7000"]
 # token = "shared-mesh-secret"
+
+# Several databases / distribution (strategy: single | mirror | shard)
+# [database]
+# mode = "mesh"                 # use any mesh peer that runs with mesh = true
+# mesh = false                  # serve this node's database to the mesh
+# strategy = "mirror"
+# peers = ["TOKEN@server6:54000"]
+# cache-secs = 5
+
+# Keep HPC clusters apart on one mesh (same value on scheduler and workers)
+# [hpc]
+# cluster = "render"

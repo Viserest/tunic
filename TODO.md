@@ -1,214 +1,432 @@
 
-# TODO
+# Stuff
 
-## Idea
+```
+Tunic                   Monorepo Root
+  Apps                  Compilable binaries. * This line "Apps" just means "<root>/apps/" crates.
+    Node                Compile for tunic daemon on Linux, Windows, MacOS. This includes functionality/implementation from Crates/Core, and Crates/Third-Party.
+    Client              Compile for UI on Linux, Windows, MacOS, iOS, Android, HTML Web, CRE Web. This includes UI from Crates/*.
+  Crates                .
+    Core                Core tunic library
+      Tunic             External Rust projects use this crate.
+      Utils             .
+      Proc-Macros       Record derive for Crates/Core/Database
+      Element           UI Elements are built as this then rendered for any type.
+                          Types: Linux, Windows, MacOS, iOS, Android, HTML Web, CRE Web.
+      Router            UI Routers are built as this then sent/rendered for any protocol/device.
+                          Code Interface:
+                          - Feature
+                          - Implementation:
+                            - Open port for all enabled protocols.
+                            - Handle requests (may send request to other node).
+                            - Send responses.
+                          - UI Dashboard for Apps, Apps' Routers, Apps' Routers' Routes. View analytics, Update configuration.
+                          Distributed:
+                          - Nodes may not have all routes enabled, so Crate/Core/Node allows a request 
+                            to still be handled but tunneled to a node which can handle it.
+      Database          Storage of tables, lists, or files.
+                          Code Interface:
+                          - Feature
+                          - Implementation:
+                            - Handle requests (may send request to other node).
+                            - Send responses.
+                            - Router for lcrud on tables.
+                          - UI Dashboard for Apps, Apps' Tables/Lists/Files. View analytics, Update configuration.
+                          Distributed:
+                          - Storage Schemas:
+                            - In memory as binary.
+                            - Filesystem as binary.
+                            - Filesystem backup as json.
+                          - Distributed Schemas:
+                            - Local:    Currently this scope/table is only stored on this node.
+                            - Mirror:   Currently this scope/table is mirrored to a group of nodes.
+                            - Shard:    Currently this scope/table is split between a group of nodes, each storing a different section.
+                          - Lookup Schemas:
+                            - Cached:   Currently this scope/table/key are cached so lookup ends. 
+                                          Cache doesnt have it:
+                            - Local:    Currently this scope/table/key are in the database this node is running so lookup ends. 
+                                          No internal database or it doesnt have it:
+                            - Remote:   Currently this scope/table is at a certain node/group of nodes, so request it from there using Crate/Core/Node.
+                                          Not found remotely so lookup ends.
+      Node              Peer to peer communications. (Previously crates/p2p)
+                          Idea: All traffic sent between daemons will always go through this.
+                          Core Interface:
+                          - Feature
+                          - Implementation
+                            - Open port for send/receive traffic.
+                            - Handle requests for traffic from other nodes.
+                            - Send responses to traffic from other nodes.
+                          - UI Dashboard
+                          Distributed:
+                          - All nodes know what eachother can do. If a router is split in two, one node knows the other contains the rest of the routes.
+                          - All traffic is request/response.
+                          - Packets: version(u8), type(Ex. Database Request), payload([scope/table: "", key: ""]).
+    Premade             Premade applications
+      Office-Suite      Office products which are also used personally or for education.
+        User            User accounts.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                            - Open port for LDAP.
+                            - Modify user information. Password hashing.
+                            - Other tables can have records owned by users. Handle that.
+                            - Router for lcrud on user and session tables.
+                          - UI Dashboard for Apps' Users, Apps' Users' Information. View/update user information.
+        Contacts        User's contacts.
+                          Idea: Keep track of user's contact's information.
+                          Information:
+                          - Name:     First, Middle, Last
+                          - Company:  Name, Address, Role
+                          - Phone:    Type(Mobile, Landline, Work, ...), Phone Number
+                          - Email:    Type(Personal, Work, School, ...), Email Address
+                          - Address:  Address
+                          - Website:  Type(Personal, Work, School, ...), Website
+                          - Notes:    Random stuff
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                            - Router for lcrud on contacts table.
+                          - UI Dashboard for Apps' Users' Contacts. View/update user's contact information. Direct link from Crates/Premade/User.
+        A/V Calls       Audio and Video calls. Also screensharing.
+                          Idea: Does an initialize request for what protocol to call over. Allows either direct peer-to-peer or across a client-server-client.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                            - Uses Crate/Premade/Contacts to easily initialize a call.
+                            - Protocols implemented would allow peer-to-peer or client-server-client.
+                            - Implements screensharing.
+                            - Implements group calls.
+                          - UI Dashboard for Apps' Users' Calling. Direct link from Crates/Premade/Contacts.
+        Messages        Remake of Microsoft Teams, Google Chat.
+                          Idea: Does an initialize request for what protocol to send over. Allows either direct peer-to-peer or across a client-server-client. Includes presence status.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                            - Uses Crate/Premade/Contacts to easily send a message.
+                            - Protocols implemented would allow peer-to-peer or client-server-client.
+                            - Implements group messages.
+                            - All message formats (any platform, any protocol) must be converted into 1 implemenation in rust structs and database tables.
+                            - Router for lcrud on message tables.
+                          - UI Dashboard for Apps' Users' Messaging. Direct link from Crates/Premade/Contacts.
+        Email           Remake of Microsoft Outlook, Google Gmail.
+                          Idea: Better email threads. Different internal structure but can send over old SMTP and IMAP/POP3.
+                          Current Email Concepts:
+                            Email Contacts:
+                            - From:           Message FROM this email address.
+                            - Sender:         Message FROM email address SENT AS this email address.
+                            - Reply-To:       Message reply SENT TO this email address.
+                            - To:             Message directed TO this email address.
+                            - Cc:             Message also sent TO this email address.
+                            - Bcc:            Message also blindly sent TO this email address.
+                            Threads:
+                            - Message Id:     Message's Id.
+                            - References:     List of previous message ids.
+                            - In-Reply-To:    Replying to last message id.
+                            Message:
+                            - Text:           Text content.
+                            - Html:           Html content.
+                            - Forwards:       Message chain pulled in.
+                            - Attachments:    Files.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                            - Open ports for STMP, IMAP, POP3 traffic.
+                            - All email formats (any platform, any protocol) must be converted into 1 implemenation in rust structs and database tables.
+                            - Router for lcrud on email tables.
+                          - UI Dashboard for Apps' Users' Emails. View/Update user's emails. Direct link from Crates/Premade/User.
+        Wallet          Remake of Google Wallet, Venmo, Cashapp, Paypal.
+                          Idea: Digital wallets for transfering money from wallet to wallet. Used in Crates/Premade/Business/Store.
+                          Code Interface:
+                          - Feature
+                          - Implementation:
+                            - Secure wallets. Possible refunds.
+                            - Router for lcrud on financial tables.
+                          - UI Dashboard for Apps' Users' Wallets. View/Update user's wallet information. Direct link from Crates/Premade/User.
+        Calendar        Remake of Apple Calendar, Google Calendar.
+                          Core Interface:
+                          - Feature
+                          - Implementation
+                            - Add events and include place and time.
+                            - Schedule reminders.
+                            - Router for lcrud on email tables.
+                          - UI Dashboard for Apps' Users' Calendar/Events. Direct link from Crates/Premade/User.
+        Drive           Remake of Microsoft OneDrive, Google Drive, Syncthing.
+                          Idea: Online storage but also synchronizing to local computer. File converter.
+                          Storage On Filesystem: "<data-dir>/<id>"
+                          Storage Tree: 
+                          - Directories
+                          - Files
+                          - Revisions
+                          Core Interface:
+                          - Feature
+                          - Implementation
+                            - Storage on filesystem at "<data-dir>/<id>". 
+                            - Traffic to move file from one node to other node using node tunnel.
+                            - Traffic using any protocol, http, ftp, amazon s3's way, google drive's way, cloudflare r2's way, etc.
+                            - Router for lcrud from directory/file/revision tables.
+                          - UI Dashboard for Apps' Users' Directories/Files. Direct link from Crates/Premade/User.
+        Documents       Remake of Microsoft Word, Google Docs, LibreOffice Writer, Artcraft Wordcraft.
+                          Idea: Rich text document UI. Save to filesystem or Crates/Premade/Drive.
+                          Also: I dont really want this to be remade. If any of the mentioned programs can be inserted here that would be best. Artcraft uses Rust and EGUI but it would need an integration to save to Crates/Premade/Drive.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard from a mentioned program -- if possible.
+        Spreadsheet     Remake of Microsoft Excel, Google Sheets, LibreOffice Calc.
+                          *Docs of Crates/Premade/Documents
+        Presentation    Remake of Microsoft PowerPoint, Google Slides, LibreOffice Presentor.
+                          *Docs of Crates/Premade/Documents
+        Illistrator     Remake of Microsoft Drawing, Google Drawing, LibreOffice Illistrator.
+                          *Docs of Crates/Premade/Documents
+        Social-Media    Remake of any social media platform.
+                          Idea: Basically a way to publish files inside of Drive.
+                          Platforms:
+                          - Twitter/Mastodon/Matrix/Bluesky:  text block content.          Markdown files (Text, links).
+                          - Craigslist/Facebook Marketplace:  marketplaces.                Markdown files (Description, image links).
+                          - Vine/Instagram:                   short video/images content.  Video files/Image directory.
+                          - Youtube(Publishing):              video content.               Video files.
+                          For your page algorithm:
+                          - Create the matrix on published post. Take hashtags, text, etc to determine. 
+                          - Each post has a matrix of topics, genres, ideas, believes then all subtopics, subgenres, etc.
+                          - Each post has a duration of viewtime. User would have an average viewtime. Duration above average, increases all numbers in the post's matrix. Duration below average, decreases all numbers in the post's matrix. (Matrix multiplation by scalar.) If it is an outlier above/below then skip.
+                          - User algorithm fyp matrix. Simple calculation idea: User matrix = User matrix + Post matrix * Duration scalar.
+                          - User provided fyp matrix. The level of sway toward the algorithm fyp matrix. Simple calculation idea: User used matrix = User algorithm matrix * User provided matrix * Sway level. (Sway level means: 100%, then override algorithm matrix; 0%, then ignore provided matrix.)
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                            - Quick-post ui: Create text as markdown, Save to Crates/Premade/Drive, Then post in one UI flow.
+                            - For you page algorithms.
+                          - UI Dashboard for Apps' users' posts (viewing your feed, searching, publishing).
+        Media           Remake of Youtube(Viewing), Jellyfin.
+                          Idea: A library is a Crates/Premade/Drive directory
+                          Library Kind:
+                          - Movie (Form: "/<name>")
+                          - Music (Form: "/<artist>/<album>/<song>")
+                          - Show (Form: "/<name>/<season>/<episode>")
+                          - Podcast/Live Stream (Form: "/<channel>/<name>/<season?>/<episode>")
+                          - Medium Form (Normal YT Video) (Form: "/<channel>/<name>")
+                          - Short Form (Instagram Reels, Youtube Shorts, Tiktok) (Form: "/<channel>/<name>")
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
+        Maps            Remake of Google Maps, Waze, OpenStreetMap, ATAK.
+                          Idea: Combine ATAK and Waze ideas using OpenStreetMap data.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
+      Health            .
+        Daily Habits    .
+        Food            Remake of Stupid Simple Macro Tracker, MyFitnessPal.
+                          Idea: 
+        Workout         Remake of Strava, Lyfta, Strong Workout Tracker Gym Log, OpenGym.
+                          Idea: 
+      Education         .
+        HPC             High performance computing. 
+                          Idea: 
+        Games           Games to play.
+                          Idea: Normal games built within this, Something to please the mind.
+                          Games:
+                          - Chess
+                          - Checkers
+                          - Sudoku
+                          - Wordle, Many different rulesets:
+                            - Original: Typed letter is grey(not in the word), yellow(in the word), green(in this position).
+                            - Harder: Count of each grey, yellow, green but not on the letter.
+                          - Solitaire
+                          - Hexagon tiles, Whoever gets the most tiles, Played like Risk.
+        Intelligence    Natural language processor, Calculator, Game AI
+                          Idea: 
+                          Natural language processor:
+                          - English only.
+                          - Take a sentence and compute what the sentence means using lexer/parser/understander.
+                          - If the sentence sounds like a command, then ask if the understood command is correct, then run. A command in this context means to update a configuration, but allow this to be expanded. This is separate from tunic-node commands or arguments.
+                          Calculator Ideas: Parse an expression, Math forms, Premade formulas, Units/Dimensions, Quantity(Number + Unit)
+                          Calculator Types:
+                          - Geometry
+                          - Algebra
+                          - Trigonometry
+                          - Calculus (Limits, Differentation, Integral)
+                          - Series
+                          Game AI: Played on Crates/Core/Education/Games but the intelligence lives here.
+      Business          .
+        Hiring          Online or in-person applications. Manage applicants.
+                          Idea: Online application webpage, In-Person paper application inputted into this, Applicant to Hired flow.
+        Store           Online or cash register store. Manage products, product categories, inventory.
+                          Idea: Online store webpage, Cash register webpage, Analytics dashboard.
+    Third-Party         Recreations of external daemon processes
+                          Idea: Using any protocol and also possibly through the node tunnel, these protocols are able to run. Running these daemons in this container daemon allows a ui dashboard for viewing/updating config, or viewing analytics.
+      Proxmox/Docker    Basically a remake of Proxmox. Server-virtualization platform.
+                          Proxmox features described by ChatGPT:
+                          """
+                          Main features include:
+                          - Virtual machines and containers: Run full virtual machines with KVM, or lightweight Linux containers with LXC.
+                          - Web-based management: Manage hosts, guests, storage, and networks from one interface; command-line tools and an API are also available.
+                          - Clustering and high availability: Group multiple hosts, migrate running VMs between them, and configure services to restart on another node if a host fails.
+                          - Flexible storage: Use local storage such as ZFS or LVM, shared storage such as NFS and iSCSI, or distributed storage such as Ceph.
+                          - Networking: Configure bridges, VLANs, and software-defined networks, including options for isolated or multi-tenant networks.
+                          - Backups and recovery: Schedule VM and container backups, and integrate Proxmox Backup Server for incremental backups, encryption, and file-level restores.
+                          - Access controls and firewall: Manage users and permissions, and apply firewall rules to hosts, virtual machines, and containers.
+                          """
+                          Idea: To use a virtualization platform, docker must be installed. This would only provide a UI dashboard. This would be used if this project doesn't implement something the user wants. 
+                          Core Interface:
+                          - Feature
+                          - Implementation
+                            - VMs and containers: This is NOT implemented in this project. It uses docker but traffic moves over Crates/Core/Node tunnels.
+                            - Communication:
+                              - Tunic-Daemon -> Docker: Uses unix sockets (Default: /var/run/docker.sock)
+                              - NodeA -> NodeB -> Docker: Uses the node tunnel then the unix socket. Node tunnel sends the same commands that docker uses, just wrapped by the node packet.
+                            - Management: 
+                              - Manage hosts(nodes), 
+                              - Storage(local or remote through Crates/Premade/Drive), 
+                              - Automated backups(through storage), 
+                              - Subnets(not using IPs, but using Node ids)
+                            - Clustering: Nodes and node tunnels are already the clustering but have the ability to migrate VMs and images between them.
+                            - Access controls:
+                              - Manage users and permissions.
+                              - Firewall rules.
+                          - UI Dashboard for App's Docker management. Everything is configurable.
+      VNC/noVNC         View a linux desktop using VNC or noVNC through browser.
+                          Environment:
+                          - If the node has a desktop package, you can connect to the node's desktop.
+                          - If the node has a desktop package, startup a docker container which has a desktop package.
+                          - If the node doesnt have docker then it isnt possible on this node.
+      SSH               Run commands on a remote computer.
+                          Environment:
+                          - If the node has ssh, you can connect to the node's ssh.
+                          - If the node doesnt have ssh, startup a docker container which you can ssh into.
+                          - If the node doesnt have docker then it isnt possible on this node.
+      VPN               .
+      Git-Server        .
+      P2P               .
+        Tor-Node        .
+        I2P-Router      .
+      Jellyfin          .
+      XMPP              .
+      Signal            .
+      Simplex           .
 
-These user interfaces built-in are accessed as part of tunic. A crate which uses tunic as a libray can modify into tunic built-in stuff, but also can make their own user interfaces as apps. These apps can use router/database/hpc.
+[1] "CRE Web": 
+```
 
-## LCRUD (crud with list)
+Deployments
+```
+Node 1
+  Rust compiler
+  Deploy.sh
+    Reads Tunic-Daemon nodelist(node id, ip address, port)
+    Ssh:
+      Sends compiled binary to each node
+      Runs new binary
+        Tries to listen on receive ports but old binary is still listening (repeated errors)
+        Node send port is random so it will connect to the nodelist
+      Waits for activation on nodelist
+      Kills old binary
+  Tunic-Daemon
+    Ssh
+Node 2
+  Tunic-Daemon
+    Ssh
+Node 3
+  Tunic-Daemon
+    Ssh
+Node 4
+  Tunic-Daemon
+    Ssh
+Node 5
+  Tunic-Daemon
+    Ssh
+```
 
-All of these must have these options:
-1. App's "admin"-role can either call by his own id or by user's id
-2. User can call by his own id
+Each SSH session starts without waiting for the previous one to finish.
+The script then waits for all sessions and exits nonzero if any deployment fails. 
+Their output may interleave; prefix output with the hostname or log each session separately if that’s a problem.
 
-## Feature modifications
+```bash
+hosts=(server1.local server2.local server3.local)
+pids=()
 
-### Media playlists
+for host in "${hosts[@]}"; do
+    echo "Deploying to $host."
+    ssh "$host" 'bash -se' <<'REMOTE' &
+cd /srv/app
+git pull --ff-only
+npm ci
+npm run build
+sudo systemctl restart app
+REMOTE
+    pids+=("$!")
+done
 
-Remove media playlists because thats not how it should work. Media is just looking at a directory of files. Everything inside of their is either movies/music/shows/etc. This is called a Media Library (looking at directory with whats inside).
+status=0
+for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+done
 
-Move the media user interface into a new crate. Its interface should look like netflix. This would also allow connections using jellyfin's protocol to jellyfin clients.
+echo "Done."
+exit "$status"
+```
 
-### Intelligence
-
-Add math forms: geometry, trig, algebra, limit, derive, integral, series
-Add prebuilt library of formulas (like F=m\*a, V=I\*R, Product Rule, cosine as series). 
-Add sub-script units to all numbers (optionally shortened or long text).
-Add variables with units.
-Add variable unit intelligence a_meter / b_second = c_meter|second. it finds meter per second.
-
-### Router
-
-Use rustls by default.
-
-## p2p vs database vs router
-
-There may have been some confusion between what all these [p2p, remote database connections, router protocols, i2p router, tor node, xmpp daemon, signal daemon, etc] meant. 
-
-By default when running multiple tunic daemons they can all connect over a p2p mesh network. 
-All traffic between them is sent through this p2p network:
-- database traffic
-- remote web routing (Server A has main router, Server B has webpage routes, Server C has api routes; Server A needs to send api request to Server C)
-- reverse-proxy (traffic sent externally through ip:port)
-- hpc traffic
-
-When i first specificed p2p/messaging servers, it meant this daemon ran:
-- Tor node daemon
-- i2p router daemon
-- xmpp daemon
-- signal daemon
-- etc
-
-as tokio tasks.
-
-## Router tags and scopes
-
-Define:
-- Router scopes will be called "route tags"
-- Database scopes will be called "database scopes"
-- HPC scopes will be called "hpc cluster"
-
-* All of these are formatted as hierarchies. `a/b/c`, `a/de/ls`
-
-### Route tags
-
-Route tags will be WAY more open, example:
-Calendar router: 
-- calendar/public: Webpages without authorization
-- calendar/authed: Webpages with user authorization
-- calendar/apis: Apis
-
-* Route tags dont follow a schema, they can be whatever is decided. Its only to keep routes separated so that it can act as a quick microservice, example: Server A only runs calendar api, Server B only runs calendar webpages.
-
-* This will either need to be per route, or per router (per router will push that route tag to all nested routes).
-
-### Database scopes
-
-I like the scheme now. If three apps use a user table, they all need to be separated.
-
-### Hpc cluster
-
-Now that all tunic daemons are by default and required to be a p2p node, they must have a hpc cluster scope.
-
-## Database
-
-Storage types:
-- Application cache in memory short term storage.
-- Local database (application and database in the same daemon).
-- Remote database (application -> database over p2p network).
-- Either database could have it in memory or on filesystem.
-
-Needs to allow a database scope to have its data spread out. 
-
-### Example:
-
-Maybe app1 has 4 databases for its users. app1/application has a key to lookup, its not in application cache, and it needs to know which database has the key's value. 
-
-This database schema needs to allow the user to tell the database which way it would store across databases. Either:
-- sync all databases,
-- specific keys are allocated to specific databases (using a quick algorithm),
-- hierarchy structure (where database 1 -> database 2 -> database 3 [found] or database 1 -> database 2 [found]), or 
-- broadcast to all databases then wait for found.
-
-### Application/Database Caching
-
-Optimizations:
-- Just searched (keep in cache for duration)
-- Time of day (user checks messages at certain time of day so pre-fetch them)
-- Location (user checks email at certain restuarant so pre-fetch them)
-
-* Hosted server must enable these optimizations explictly.
-
-### Table
-
-This adds:
-- Table methods optionally added (list, create, read, update, and delete) using tunic_allow
-- Versioning and how to update using tunic_version
-- Events using on_*. Field attribute method on_c is basically default.
-
-* You can keep json but remove it from filesystem, and remote. It stores to filesystem using binary and sends to other databases using binary.
-
-#### Table Examples
-
+Structure/Enum Method
 ```rust
-#[repr(u8)]
-enum UserRole {
-    Subscriber,
-    User,
-    Both, // Subscriber and User
-    Admin,
-    Root,
+fn main() {
+    App::new("")
+        .nest(App::new("csigns")
+            .nest(App::tunic("tunic", Features { // Tunic app at $/csigns/tunic
+                user: Opt::User { scope: "user" },
+                storage: Opt::Storage { scope: "storage" },
+                store: Opt::Store { scope: "store" },
+                ..Default::default(),
+            }))
+            .router(Router::new("index", vec![ // Router at $/csigns/index
+                Route::Get     { scope: "public",     path: "/",          callback: || {} }
+                Route::Get     { scope: "public",     path: "/about",     callback: || {} }
+                Route::Get     { scope: "public",     path: "/contact",   callback: || {} }
+                Route::Instead { scope: "store/page", path: "/store",     other: "$/csigns/tunic/store/page" } // Just make this path connect with other
+                Route::Instead { scope: "store/apis", path: "/api/store", other: "$/csigns/tunic/store/apis" } // Just make this path connect with other
+                Route::Get     { scope: "admin",      path: "/admin",     callback: || {} }
+            ]))
+        )
+        .nest(App::tunic("tunic", Features { // Tunic app at $/tunic
+            user: Opt::User { scope: "user" },
+            storage: Opt::Storage { scope: "storage" },
+            documents: Opt::Documents { scope: "documents" },
+            presentation: Opt::Presentation { scope: "presentation" },
+            spreadsheet: Opt::Spreadsheet { scope: "spreadsheet" },
+            illistrator: Opt::Illistrator { scope: "illistrator" },
+            ..Default::default(),
+        }))
+        .start();
 }
+```
 
-#[derive(Record)]
-struct User {
-    #[tunic_allow(r)]
-    #[tunic_version(v1:c(u64), v2:u(|old: u64| Ok(Uuid::from_u128(id as u128))))]
-    id: Uuid,
-    
-    #[tunic_allow(cru)]
-    #[tunic_version(v1:c)]
-    name: String,
-    #[tunic_allow(none)]
-    #[tunic_event(on_c(true))]
-    #[tunic_version(v2:c, v4:d)]
-    active: bool,
-    #[tunic_allow(cru)]
-    #[tunic_version(v4:c)]
-    username: String,
-    #[tunic_allow(cu)]
-    #[tunic_event(on_cu(|init| hash_password(init)))]
-    #[tunic_version(v4:c)]
-    password: String,
-    #[tunic_allow(cru)]
-    #[tunic_version(v4:c)]
-    role: UserRole,
-    
-    #[tunic_allow(r)]
-    #[tunic_event(on_c(unix_now))]
-    #[tunic_version(v3:c)]
-    created_at: u64,
-    #[tunic_allow(r)]
-    #[tunic_event(on_u(unix_now), on_c(0))]
-    #[tunic_version(v3:c)]
-    updated_at: u64,
-    #[tunic_allow(r)]
-    #[tunic_event(on_d(unix_now), on_c(0))]
-    #[tunic_version(v3:c)]
-    deleted_at: u64,
+Function Method
+```rust
+fn main() {
+    App::new("")
+        .nest(App::new("csigns")
+            .nest(App::tunic("tunic") // Tunic app at $/csigns/tunic
+                .user()
+                .storage()
+                .store()
+            )
+            .router(Router::new("index") // Router at $/csigns/index
+                .get("public", "/", || {})
+                .get("public", "/about", || {})
+                .get("public", "/contact", || {})
+                .instead("store/page", "/store", "$/csigns/tunic/store/page") // Just make this path connect with other
+                .instead("store/apis", "/api/store", "$/csigns/tunic/store/apis") // Just make this path connect with other
+                .get("admin", "/admin", || {})
+            )
+        )
+        .nest(App::tunic("tunic") // Tunic app at $/tunic
+            .user()
+            .storage()
+            .documents()
+            .presentation()
+            .spreadsheet()
+            .illistrator()
+        )
+        .start();
 }
 ```
-
-#### Table Field Attributes
-
-Field argument conversions:
-
-```rust
-#[tunic_allow(...)]   <--> #[tunic(allow(...))]
-#[tunic_event(...)]   <--> #[tunic(event(...))]
-#[tunic_version(...)] <--> #[tunic(version(...))]
-```
-
-Field arguemnt restrictions:
-
-```
-tunic_allow: list, create, read, update, delete
-tunic_event: on_list, on_create, on_read, on_update, on_delete
-tunic_version: create, update, delete
-```
-
-Method argument conversions:
-
-```
-list   <--> l. Ex: on_list   <--> onl OR on_l
-create <--> c. Ex: on_create <--> onc OR on_c
-read   <--> r. Ex: on_read   <--> onr OR on_r
-update <--> u. Ex: on_update <--> onu OR on_u
-delete <--> d. Ex: on_delete <--> ond OR on_d
-```
-
-Method argument multiples:
-
-```rust
-#[tunic_allow(create, read, update)] <--> #[tunic_allow(cru)]
-#[tunic_event(on_create(...), on_update(...))] <--> #[tunic_event(on_cu(...))]
-```
-
-Method arguments:
-
-```
-tunic_version: create(OLD TYPE), update(CONVERSION FUNCTION RETURNS RESULT)
-tunic_event:   on_*(VALUE OR FUNCTION RETURNS VALUE)
-```
-
-create(OLD TYPE) is required when a newer version modifies the create version

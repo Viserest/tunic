@@ -14,7 +14,9 @@ pub fn from_hex(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 || !s.is_ascii() {
         return None;
     }
-    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()).collect()
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok())
+        .collect()
 }
 
 fn hexv(c: u8) -> Option<u8> {
@@ -49,7 +51,10 @@ pub fn percent_decode(s: &str, plus_is_space: bool) -> String {
 pub fn percent_encode(s: &str, keep_slash: bool) -> String {
     let mut out = String::new();
     for &c in s.as_bytes() {
-        if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') || (keep_slash && c == b'/') {
+        if c.is_ascii_alphanumeric()
+            || matches!(c, b'-' | b'_' | b'.' | b'~')
+            || (keep_slash && c == b'/')
+        {
             out.push(c as char);
         } else {
             out.push_str(&format!("%{:02X}", c));
@@ -75,16 +80,25 @@ pub fn html_escape(s: &str) -> String {
 
 /// `local@domain.tld` shape check (no regex dependency).
 pub fn is_email_address(s: &str) -> bool {
-    let Some((local, domain)) = s.split_once('@') else { return false };
+    let Some((local, domain)) = s.split_once('@') else {
+        return false;
+    };
     if local.is_empty() || domain.contains('@') {
         return false;
     }
-    if !local.chars().all(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c)) {
+    if !local
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c))
+    {
         return false;
     }
-    let Some((host, tld)) = domain.rsplit_once('.') else { return false };
+    let Some((host, tld)) = domain.rsplit_once('.') else {
+        return false;
+    };
     !host.is_empty()
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
         && tld.len() >= 2
         && tld.chars().all(|c| c.is_ascii_alphabetic())
 }
@@ -155,7 +169,12 @@ pub fn unix_to_date(ts: u64) -> String {
 pub fn unix_to_ical(ts: u64) -> String {
     let (y, m, d) = civil_from_days((ts / 86400) as i64);
     let s = ts % 86400;
-    format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", s / 3600, (s % 3600) / 60, s % 60)
+    format!(
+        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
+        s / 3600,
+        (s % 3600) / 60,
+        s % 60
+    )
 }
 
 #[cfg(test)]
@@ -200,6 +219,9 @@ mod tests {
 
     #[test]
     fn escape() {
-        assert_eq!(html_escape("<a href=\"x\">&'"), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;");
+        assert_eq!(
+            html_escape("<a href=\"x\">&'"),
+            "&lt;a href=&quot;x&quot;&gt;&amp;&#39;"
+        );
     }
 }

@@ -68,6 +68,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "media"
+version = "0.1.0"
+dependencies = [
+ "database",
+ "element",
+ "router",
+ "user",
+ "utils",
+]
+
+[[package]]
 name = "messages"
 version = "0.1.0"
 dependencies = [
@@ -110,6 +121,7 @@ dependencies = [
  "food",
  "hpc",
  "intelligence",
+ "media",
  "messages",
  "p2p",
  "proc_macros",

@@ -18,12 +18,20 @@ pub struct NetworkRule {
 
 impl NetworkRule {
     pub fn new(address: Ipv4Addr, prefix: u8, ports: Vec<u16>) -> Self {
-        Self { address, prefix: prefix.min(32), ports }
+        Self {
+            address,
+            prefix: prefix.min(32),
+            ports,
+        }
     }
 
     /// Rule matching every IPv4 address.
     pub fn any() -> Self {
-        Self { address: Ipv4Addr::UNSPECIFIED, prefix: 0, ports: vec![] }
+        Self {
+            address: Ipv4Addr::UNSPECIFIED,
+            prefix: 0,
+            ports: vec![],
+        }
     }
 
     /// Parse `ip[/prefix][:port[/port...]]`. A bare `0.0.0.0` means *any address*; any other bare
@@ -38,7 +46,13 @@ impl NetworkRule {
             None => (s, None),
         };
         let (ip_str, prefix) = match addr_part.split_once('/') {
-            Some((ip, pre)) => (ip, Some(pre.parse::<u8>().map_err(|_| format!("bad prefix in `{s}`"))?)),
+            Some((ip, pre)) => (
+                ip,
+                Some(
+                    pre.parse::<u8>()
+                        .map_err(|_| format!("bad prefix in `{s}`"))?,
+                ),
+            ),
             None => (addr_part, None),
         };
         if prefix.is_some_and(|p| p > 32) {
@@ -47,16 +61,26 @@ impl NetworkRule {
         let ip: Ipv4Addr = if ip_str == "localhost" {
             Ipv4Addr::LOCALHOST
         } else {
-            ip_str.parse().map_err(|_| format!("bad ip `{ip_str}` in `{s}`"))?
+            ip_str
+                .parse()
+                .map_err(|_| format!("bad ip `{ip_str}` in `{s}`"))?
         };
         let prefix = prefix.unwrap_or(if ip.is_unspecified() { 0 } else { 32 });
         let mut ports = Vec::new();
         if let Some(pp) = port_part {
             for p in pp.split('/') {
-                ports.push(p.trim().parse::<u16>().map_err(|_| format!("bad port `{p}` in `{s}`"))?);
+                ports.push(
+                    p.trim()
+                        .parse::<u16>()
+                        .map_err(|_| format!("bad port `{p}` in `{s}`"))?,
+                );
             }
         }
-        Ok(Self { address: ip, prefix, ports })
+        Ok(Self {
+            address: ip,
+            prefix,
+            ports,
+        })
     }
 
     pub fn contains(&self, ip: IpAddr) -> bool {
@@ -84,7 +108,10 @@ impl NetworkRule {
 
     /// Socket addresses to bind for this rule (one per port).
     pub fn bind_addrs(&self) -> Vec<SocketAddr> {
-        self.ports.iter().map(|p| SocketAddr::new(IpAddr::V4(self.address), *p)).collect()
+        self.ports
+            .iter()
+            .map(|p| SocketAddr::new(IpAddr::V4(self.address), *p))
+            .collect()
     }
 }
 
@@ -117,9 +144,21 @@ mod tests {
 
     #[test]
     fn address_only() {
-        assert!(NetworkRule::parse("0.0.0.0").unwrap().contains("1.2.3.4".parse().unwrap()));
-        assert!(!NetworkRule::parse("10.1.0.0/16").unwrap().contains("10.2.0.1".parse().unwrap()));
-        assert!(NetworkRule::parse("1.2.3.4").unwrap().contains("1.2.3.4".parse().unwrap()));
+        assert!(
+            NetworkRule::parse("0.0.0.0")
+                .unwrap()
+                .contains("1.2.3.4".parse().unwrap())
+        );
+        assert!(
+            !NetworkRule::parse("10.1.0.0/16")
+                .unwrap()
+                .contains("10.2.0.1".parse().unwrap())
+        );
+        assert!(
+            NetworkRule::parse("1.2.3.4")
+                .unwrap()
+                .contains("1.2.3.4".parse().unwrap())
+        );
     }
 
     #[test]
@@ -132,6 +171,10 @@ mod tests {
 
     #[test]
     fn v6_loopback() {
-        assert!(NetworkRule::parse("127.0.0.1").unwrap().contains("::1".parse().unwrap()));
+        assert!(
+            NetworkRule::parse("127.0.0.1")
+                .unwrap()
+                .contains("::1".parse().unwrap())
+        );
     }
 }

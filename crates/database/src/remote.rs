@@ -28,8 +28,15 @@ const POOL_MAX: usize = 8;
 impl RemoteBackend {
     /// Connects once to verify the address and token.
     pub fn connect(addr: &str, token: Option<&str>) -> Result<RemoteBackend, DbError> {
-        let b = RemoteBackend { addr: addr.to_string(), token: token.map(String::from), timeout: Duration::from_secs(30), pool: Mutex::new(Vec::new()) };
-        let c = b.dial().map_err(|e| DbError::Remote(format!("cannot connect to database at {addr}: {e}")))?;
+        let b = RemoteBackend {
+            addr: addr.to_string(),
+            token: token.map(String::from),
+            timeout: Duration::from_secs(30),
+            pool: Mutex::new(Vec::new()),
+        };
+        let c = b
+            .dial()
+            .map_err(|e| DbError::Remote(format!("cannot connect to database at {addr}: {e}")))?;
         lock(&b.pool).push(c);
         Ok(b)
     }
@@ -39,7 +46,8 @@ impl RemoteBackend {
     }
 
     fn dial(&self) -> io::Result<Conn> {
-        let sock = utils::net::resolve(&self.addr).map_err(|e| io::Error::new(io::ErrorKind::NotFound, e))?;
+        let sock = utils::net::resolve(&self.addr)
+            .map_err(|e| io::Error::new(io::ErrorKind::NotFound, e))?;
         let s = TcpStream::connect_timeout(&sock, self.timeout)?;
         s.set_nodelay(true)?;
         s.set_read_timeout(Some(self.timeout))?;
@@ -52,10 +60,15 @@ impl RemoteBackend {
         }
         wire::write_frame(&mut w, HELLO, &hello)?;
         match wire::read_frame(&mut r, None)? {
-            Some((RESPONSE, v)) if v.get("ok").and_then(|o| o.as_bool()) == Some(true) => Ok(Conn { r, w }),
+            Some((RESPONSE, v)) if v.get("ok").and_then(|o| o.as_bool()) == Some(true) => {
+                Ok(Conn { r, w })
+            }
             Some((_, v)) => Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                v.get("error").and_then(|e| e.as_str()).unwrap_or("handshake rejected").to_string(),
+                v.get("error")
+                    .and_then(|e| e.as_str())
+                    .unwrap_or("handshake rejected")
+                    .to_string(),
             )),
             None => Err(io::ErrorKind::UnexpectedEof.into()),
         }
@@ -65,17 +78,26 @@ impl RemoteBackend {
         wire::write_frame(&mut c.w, ty, req)?;
         match wire::read_frame(&mut c.r, None)? {
             Some((RESPONSE, v)) => Ok(v),
-            _ => Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected reply")),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unexpected reply",
+            )),
         }
     }
 
     fn call(&self, ty: u8, req: &Value) -> Result<Value, DbError> {
         let mut last = None;
         for attempt in 0..2 {
-            let pooled = if attempt == 0 { lock(&self.pool).pop() } else { None };
+            let pooled = if attempt == 0 {
+                lock(&self.pool).pop()
+            } else {
+                None
+            };
             let mut c = match pooled {
                 Some(c) => c,
-                None => self.dial().map_err(|e| DbError::Remote(format!("{}: {e}", self.addr)))?,
+                None => self
+                    .dial()
+                    .map_err(|e| DbError::Remote(format!("{}: {e}", self.addr)))?,
             };
             match Self::exchange(&mut c, ty, req) {
                 Ok(v) => {
@@ -87,16 +109,35 @@ impl RemoteBackend {
                     if v.get("ok").and_then(|o| o.as_bool()) == Some(true) {
                         return Ok(v);
                     }
-                    let msg = v.get("error").and_then(|e| e.as_str()).unwrap_or("error").to_string();
-                    return Err(if msg.starts_with("access denied") { DbError::Denied(msg) } else { DbError::Remote(msg) });
+                    let msg = v
+                        .get("error")
+                        .and_then(|e| e.as_str())
+                        .unwrap_or("error")
+                        .to_string();
+                    return Err(if msg.starts_with("access denied") {
+                        DbError::Denied(msg)
+                    } else {
+                        DbError::Remote(msg)
+                    });
                 }
                 Err(e) => last = Some(e), // stale connection: retry once on a fresh one
             }
         }
-        Err(DbError::Remote(format!("{}: {}", self.addr, last.map(|e| e.to_string()).unwrap_or_default())))
+        Err(DbError::Remote(format!(
+            "{}: {}",
+            self.addr,
+            last.map(|e| e.to_string()).unwrap_or_default()
+        )))
     }
 
-    fn op(&self, op: &str, ns: &str, col: &str, id: &str, value: Option<&Value>) -> Result<Value, DbError> {
+    fn op(
+        &self,
+        op: &str,
+        ns: &str,
+        col: &str,
+        id: &str,
+        value: Option<&Value>,
+    ) -> Result<Value, DbError> {
         let mut req = json_obj! {"op" => op, "ns" => ns, "col" => col, "id" => id};
         if let Some(v) = value {
             req.set("value", v.clone());
@@ -114,7 +155,11 @@ impl Backend for RemoteBackend {
         self.op("put", ns, col, id, Some(value)).map(|_| ())
     }
     fn delete(&self, ns: &str, col: &str, id: &str) -> Result<bool, DbError> {
-        Ok(self.op("delete", ns, col, id, None)?.get("deleted").and_then(|d| d.as_bool()).unwrap_or(false))
+        Ok(self
+            .op("delete", ns, col, id, None)?
+            .get("deleted")
+            .and_then(|d| d.as_bool())
+            .unwrap_or(false))
     }
     fn list(&self, ns: &str, col: &str) -> Result<Vec<(String, Value)>, DbError> {
         let r = self.op("list", ns, col, "", None)?;
@@ -122,14 +167,23 @@ impl Backend for RemoteBackend {
             .and_then(|i| i.as_array())
             .map(|a| {
                 a.iter()
-                    .filter_map(|e| Some((e.get("id")?.as_str()?.to_string(), e.get("value")?.clone())))
+                    .filter_map(|e| {
+                        Some((e.get("id")?.as_str()?.to_string(), e.get("value")?.clone()))
+                    })
                     .collect()
             })
             .unwrap_or_default())
     }
     fn collections(&self, ns: &str) -> Result<Vec<String>, DbError> {
         let r = self.op("collections", ns, "", "", None)?;
-        Ok(r.get("collections").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default())
+        Ok(r.get("collections")
+            .and_then(|c| c.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|s| s.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default())
     }
     fn dump(&self, prefix: &str) -> Result<Vec<Entry>, DbError> {
         let r = self.call(SYNC, &json_obj! {"prefix" => prefix})?;

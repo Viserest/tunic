@@ -40,11 +40,19 @@ pub struct UsersConfig {
 
 impl Default for UsersConfig {
     fn default() -> Self {
-        UsersConfig { session_ttl: 6 * 3600, min_password_len: 8, max_failures: 5, lockout_secs: 60, password_iterations: DEFAULT_ITERATIONS }
+        UsersConfig {
+            session_ttl: 6 * 3600,
+            min_password_len: 8,
+            max_failures: 5,
+            lockout_secs: 60,
+            password_iterations: DEFAULT_ITERATIONS,
+        }
     }
 }
 
-const NAMESPACE: Uuid = Uuid([0x74, 0x75, 0x6e, 0x69, 0x63, 0x2d, 0x75, 0x73, 0x65, 0x72, 0x73, 0, 0, 0, 0, 1]);
+const NAMESPACE: Uuid = Uuid([
+    0x74, 0x75, 0x6e, 0x69, 0x63, 0x2d, 0x75, 0x73, 0x65, 0x72, 0x73, 0, 0, 0, 0, 1,
+]);
 
 /// A directory of users and their sessions.
 #[derive(Clone)]
@@ -58,7 +66,9 @@ pub struct Users {
 }
 
 fn valid_username(u: &str) -> bool {
-    (3..=64).contains(&u.len()) && u.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+    (3..=64).contains(&u.len())
+        && u.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
 impl Users {
@@ -86,12 +96,22 @@ impl Users {
         Uuid::from_name(&NAMESPACE, username.to_ascii_lowercase().as_bytes())
     }
 
-    pub fn create_user(&self, username: &str, password: &str, is_admin: bool) -> Result<User, String> {
+    pub fn create_user(
+        &self,
+        username: &str,
+        password: &str,
+        is_admin: bool,
+    ) -> Result<User, String> {
         if !valid_username(username) {
-            return Err("username must be 3-64 characters of letters, digits, `.`, `_`, `-`".into());
+            return Err(
+                "username must be 3-64 characters of letters, digits, `.`, `_`, `-`".into(),
+            );
         }
         if password.chars().count() < self.config.min_password_len {
-            return Err(format!("password must be at least {} characters", self.config.min_password_len));
+            return Err(format!(
+                "password must be at least {} characters",
+                self.config.min_password_len
+            ));
         }
         let user = User {
             id: Self::user_id(username),
@@ -164,7 +184,12 @@ impl Users {
     pub fn login(&self, username: &str, password: &str) -> Result<(User, Session), String> {
         let user = self.authenticate(username, password)?;
         let now = unix_now();
-        let s = Session { id: Uuid::new_v4(), user_id: user.id, created_at: now, expires_at: now + self.config.session_ttl };
+        let s = Session {
+            id: Uuid::new_v4(),
+            user_id: user.id,
+            created_at: now,
+            expires_at: now + self.config.session_ttl,
+        };
         self.sessions.insert(&s).map_err(|e| e.to_string())?;
         Ok((user, s))
     }
@@ -185,13 +210,18 @@ impl Users {
 
     /// The user behind a request: `session_id` cookie or `Authorization: Bearer <session id>`.
     pub fn from_request(&self, req: &Request) -> Option<User> {
-        let id = req.cookie("session_id").or_else(|| req.bearer_token().map(String::from))?;
+        let id = req
+            .cookie("session_id")
+            .or_else(|| req.bearer_token().map(String::from))?;
         self.session_user(&Uuid::parse(&id)?)
     }
 
     pub fn reset_password(&self, user_id: &Uuid, old: &str, new: &str) -> Result<(), String> {
         if new.chars().count() < self.config.min_password_len {
-            return Err(format!("password must be at least {} characters", self.config.min_password_len));
+            return Err(format!(
+                "password must be at least {} characters",
+                self.config.min_password_len
+            ));
         }
         let user = self.get(user_id).ok_or("no such user")?;
         if !verify_password(old, &user.password_hash) {
@@ -203,7 +233,10 @@ impl Users {
     /// Set a password without knowing the old one (admin use). Ends all the user's sessions.
     pub fn set_password(&self, user_id: &Uuid, new: &str) -> Result<(), String> {
         let hash = hash_with(new, self.config.password_iterations);
-        self.users.update(user_id, |u| u.password_hash = hash).map_err(|e| e.to_string())?.ok_or("no such user")?;
+        self.users
+            .update(user_id, |u| u.password_hash = hash)
+            .map_err(|e| e.to_string())?
+            .ok_or("no such user")?;
         if let Ok(all) = self.sessions.find(|s| s.user_id == *user_id) {
             for s in all {
                 let _ = self.sessions.remove(&s.id);
@@ -225,8 +258,13 @@ impl Users {
     /// Remove expired sessions. Returns how many were removed.
     pub fn purge_sessions(&self) -> usize {
         let now = unix_now();
-        let old = self.sessions.find(|s| s.expires_at < now).unwrap_or_default();
-        old.iter().filter(|s| self.sessions.remove(&s.id).unwrap_or(false)).count()
+        let old = self
+            .sessions
+            .find(|s| s.expires_at < now)
+            .unwrap_or_default();
+        old.iter()
+            .filter(|s| self.sessions.remove(&s.id).unwrap_or(false))
+            .count()
     }
 }
 
@@ -235,7 +273,15 @@ mod tests {
     use super::*;
 
     fn users() -> Users {
-        Users::with_config(Database::memory().scope("users").unwrap(), UsersConfig { max_failures: 3, password_iterations: 100, ..Default::default() }).unwrap()
+        Users::with_config(
+            Database::memory().scope("users").unwrap(),
+            UsersConfig {
+                max_failures: 3,
+                password_iterations: 100,
+                ..Default::default()
+            },
+        )
+        .unwrap()
     }
 
     #[test]
@@ -243,7 +289,10 @@ mod tests {
         let u = users();
         let alice = u.create_user("Alice", "correct horse", true).unwrap();
         assert!(alice.is_admin);
-        assert!(u.create_user("alice", "another pass", false).is_err(), "names are case-insensitive");
+        assert!(
+            u.create_user("alice", "another pass", false).is_err(),
+            "names are case-insensitive"
+        );
         assert!(u.create_user("x", "correct horse", false).is_err());
         assert!(u.create_user("bob", "short", false).is_err());
         let (user, s) = u.login("ALICE", "correct horse").unwrap();
@@ -272,13 +321,24 @@ mod tests {
         let d = u.create_user("dave", "old password", false).unwrap();
         let (_, s) = u.login("dave", "old password").unwrap();
         assert!(u.reset_password(&d.id, "nope", "new password").is_err());
-        u.reset_password(&d.id, "old password", "new password").unwrap();
-        assert!(u.session_user(&s.id).is_none(), "password change ends sessions");
+        u.reset_password(&d.id, "old password", "new password")
+            .unwrap();
+        assert!(
+            u.session_user(&s.id).is_none(),
+            "password change ends sessions"
+        );
         assert!(u.login("dave", "old password").is_err());
         assert!(u.login("dave", "new password").is_ok());
         // expired sessions
         let id = Uuid::new_v4();
-        u.sessions.insert(&Session { id, user_id: d.id, created_at: 0, expires_at: 1 }).unwrap();
+        u.sessions
+            .insert(&Session {
+                id,
+                user_id: d.id,
+                created_at: 0,
+                expires_at: 1,
+            })
+            .unwrap();
         assert!(u.session_user(&id).is_none());
     }
 
@@ -292,7 +352,10 @@ mod tests {
         assert!(u.from_request(&by_cookie).is_some() && u.from_request(&by_bearer).is_some());
         assert!(u.from_request(&Request::get("/")).is_none());
         let stored = u.find_by_name("erin").unwrap();
-        assert!(stored.password_hash.starts_with("pbkdf2-sha256$") && !stored.password_hash.contains("correct"));
+        assert!(
+            stored.password_hash.starts_with("pbkdf2-sha256$")
+                && !stored.password_hash.contains("correct")
+        );
         assert!(User::hidden_fields().contains(&"password_hash"));
     }
 }

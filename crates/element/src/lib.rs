@@ -48,7 +48,9 @@ macro_rules! node_from_display {
         impl From<$t> for Node { fn from(v: $t) -> Node { Node::Text(v.to_string()) } }
     )*};
 }
-node_from_display!(u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, f32, f64, bool, char);
+node_from_display!(
+    u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, f32, f64, bool, char
+);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Element {
@@ -73,7 +75,11 @@ pub fn escape(s: &str) -> String {
 
 impl Element {
     pub fn new(tag: impl Into<String>) -> Self {
-        Self { tag: tag.into(), attrs: Vec::new(), children: Vec::new() }
+        Self {
+            tag: tag.into(),
+            attrs: Vec::new(),
+            children: Vec::new(),
+        }
     }
 
     /// Set an attribute. Repeating a key appends the value separated by a space (`class`).
@@ -164,7 +170,10 @@ impl Element {
     }
 
     fn attr_value(&self, k: &str) -> Option<&str> {
-        self.attrs.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
+        self.attrs
+            .iter()
+            .find(|(a, _)| a == k)
+            .map(|(_, v)| v.as_str())
     }
 
     /// Render as Gemini gemtext.
@@ -198,7 +207,13 @@ impl Element {
                 block_end(out);
                 let href = self.attr_value("href").unwrap_or("");
                 let t = self.inner_text();
-                let _ = writeln!(out, "=> {}{}{}", href, if t.is_empty() { "" } else { " " }, t);
+                let _ = writeln!(
+                    out,
+                    "=> {}{}{}",
+                    href,
+                    if t.is_empty() { "" } else { " " },
+                    t
+                );
             }
             "ul" | "ol" => {
                 block_end(out);
@@ -260,7 +275,13 @@ impl Element {
                         rows.push(
                             ch.children
                                 .iter()
-                                .filter_map(|c| if let Node::Element(cell) = c { Some(cell.inner_text()) } else { None })
+                                .filter_map(|c| {
+                                    if let Node::Element(cell) = c {
+                                        Some(cell.inner_text())
+                                    } else {
+                                        None
+                                    }
+                                })
                                 .collect(),
                         );
                     } else {
@@ -284,8 +305,11 @@ impl Element {
         }
         let mut s = String::new();
         for r in &rows {
-            let line: Vec<String> =
-                r.iter().enumerate().map(|(i, c)| format!("{:<w$}", c, w = widths[i])).collect();
+            let line: Vec<String> = r
+                .iter()
+                .enumerate()
+                .map(|(i, c)| format!("{:<w$}", c, w = widths[i]))
+                .collect();
             let _ = writeln!(s, "{}", line.join("  ").trim_end());
         }
         s
@@ -300,7 +324,9 @@ impl Element {
                 let href = self.attr_value("href").unwrap_or("");
                 format!("{} <{}>\n", self.inner_text(), href)
             }
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => format!("\n{}\n", self.inner_text().to_uppercase()),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                format!("\n{}\n", self.inner_text().to_uppercase())
+            }
             "li" => format!("* {}\n", self.inner_text()),
             "p" => format!("{}\n", self.inner_text()),
             "br" => "\n".into(),
@@ -363,7 +389,9 @@ pub fn heading(level: u8, t: impl Into<String>) -> Element {
 
 /// Link (html anchor).
 pub fn link(href: impl Into<String>, t: impl Into<String>) -> Element {
-    Element::new("a").attr("href", href).child(Node::Text(t.into()))
+    Element::new("a")
+        .attr("href", href)
+        .child(Node::Text(t.into()))
 }
 
 /// Code (html `pre` > `code`).
@@ -380,10 +408,15 @@ pub fn table<H: Into<String>, C: Into<Node>>(
     headers: impl IntoIterator<Item = H>,
     rows: impl IntoIterator<Item = Vec<C>>,
 ) -> Element {
-    let head = Element::new("tr").children(headers.into_iter().map(|h| Element::new("th").child(Node::Text(h.into()))));
+    let head = Element::new("tr").children(
+        headers
+            .into_iter()
+            .map(|h| Element::new("th").child(Node::Text(h.into()))),
+    );
     let mut t = Element::new("table").child(head);
     for r in rows {
-        t = t.child(Element::new("tr").children(r.into_iter().map(|c| Element::new("td").child(c))));
+        t = t
+            .child(Element::new("tr").children(r.into_iter().map(|c| Element::new("td").child(c))));
     }
     t
 }
@@ -393,7 +426,9 @@ pub fn columns(cols: impl IntoIterator<Item = (u8, Element)>) -> Element {
     Element::new("div")
         .class("row")
         .children(cols.into_iter().map(|(span, e)| {
-            Element::new("div").class(format!("col-{}", span.clamp(1, 12))).child(e)
+            Element::new("div")
+                .class(format!("col-{}", span.clamp(1, 12)))
+                .child(e)
         }))
 }
 
@@ -418,7 +453,11 @@ pub struct Page {
 
 impl Page {
     pub fn new(title: impl Into<String>) -> Self {
-        Self { title: title.into(), body: Vec::new(), head_extra: String::new() }
+        Self {
+            title: title.into(),
+            body: Vec::new(),
+            head_extra: String::new(),
+        }
     }
     pub fn add(mut self, n: impl Into<Node>) -> Self {
         self.body.push(n.into());
@@ -448,7 +487,12 @@ impl Page {
         s
     }
     pub fn to_text(&self) -> String {
-        format!("{}\n{}\n{}", self.title, "=".repeat(self.title.chars().count()), Element::new("div").children(self.body.clone()).to_text())
+        format!(
+            "{}\n{}\n{}",
+            self.title,
+            "=".repeat(self.title.chars().count()),
+            Element::new("div").children(self.body.clone()).to_text()
+        )
     }
 }
 
@@ -459,12 +503,16 @@ mod tests {
     #[test]
     fn div_simple() {
         assert_eq!(tag!("div").to_html(), "<div></div>");
-        assert_eq!(Element::new("div").child(Element::new("p")).to_html(), "<div><p></p></div>");
+        assert_eq!(
+            Element::new("div").child(Element::new("p")).to_html(),
+            "<div><p></p></div>"
+        );
     }
 
     #[test]
     fn attrs_merge_and_order() {
-        let a = tag!("div", ["class" => "row", "class" => "one-half columns", "id" => "x"]).to_html();
+        let a =
+            tag!("div", ["class" => "row", "class" => "one-half columns", "id" => "x"]).to_html();
         assert_eq!(a, "<div class=\"row one-half columns\" id=\"x\"></div>");
     }
 
@@ -475,7 +523,10 @@ mod tests {
             tag!("p"),
         })
         .to_html();
-        assert_eq!(a, "<div class=\"row\"><p>testingwhat happened</p><p></p></div>");
+        assert_eq!(
+            a,
+            "<div class=\"row\"><p>testingwhat happened</p><p></p></div>"
+        );
     }
 
     #[test]
@@ -487,7 +538,10 @@ mod tests {
     #[test]
     fn void_tags() {
         assert_eq!(tag!("br").to_html(), "<br>");
-        assert_eq!(tag!("input", ["type" => "text"]).to_html(), "<input type=\"text\">");
+        assert_eq!(
+            tag!("input", ["type" => "text"]).to_html(),
+            "<input type=\"text\">"
+        );
     }
 
     #[test]

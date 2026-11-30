@@ -1,6 +1,6 @@
 [package]
 name = "drive"
-description = "Files, storage permissions, media playlists"
+description = "Files, storage permissions, sharing"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

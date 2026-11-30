@@ -23,7 +23,12 @@ pub struct RelayServer {
 }
 
 impl RelayServer {
-    pub fn start(msgs: Messages, addr: &str, token: String, shutdown: &Shutdown) -> std::io::Result<RelayServer> {
+    pub fn start(
+        msgs: Messages,
+        addr: &str,
+        token: String,
+        shutdown: &Shutdown,
+    ) -> std::io::Result<RelayServer> {
         let l = TcpListener::bind(addr)?;
         l.set_nonblocking(true)?;
         let addr = l.local_addr()?;
@@ -71,12 +76,17 @@ fn serve(stream: TcpStream, msgs: Messages, token: &str) {
         let reply = match cmd.to_ascii_uppercase().as_str() {
             "AUTH" => {
                 authed = utils::password::ct_eq(rest.as_bytes(), token.as_bytes());
-                if authed { "OK".to_string() } else { "ERR bad token".to_string() }
+                if authed {
+                    "OK".to_string()
+                } else {
+                    "ERR bad token".to_string()
+                }
             }
             "SEND" if authed => {
                 let mut p = rest.splitn(3, ' ');
                 match (p.next().and_then(Uuid::parse), p.next(), p.next()) {
-                    (Some(g), Some(name), Some(text)) => match msgs.ingest(&g, "relay", name, text) {
+                    (Some(g), Some(name), Some(text)) => match msgs.ingest(&g, "relay", name, text)
+                    {
                         Ok(_) => "OK".into(),
                         Err(e) => format!("ERR {e}"),
                     },

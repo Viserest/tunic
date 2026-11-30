@@ -15,14 +15,19 @@ const MAX_SEGMENT_LEN: usize = 64;
 pub struct Scope(String);
 
 pub(crate) fn valid_segment(s: &str) -> bool {
-    !s.is_empty() && s.len() <= MAX_SEGMENT_LEN && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    !s.is_empty()
+        && s.len() <= MAX_SEGMENT_LEN
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 impl Scope {
     pub fn new(name: &str) -> Result<Scope, DbError> {
         let segs: Vec<&str> = name.split('/').collect();
         if segs.len() > MAX_SEGMENTS || !segs.iter().all(|s| valid_segment(s)) {
-            return Err(DbError::InvalidScope(format!("`{name}` (use up to {MAX_SEGMENTS} segments of letters, digits, `_`, `-`)")));
+            return Err(DbError::InvalidScope(format!(
+                "`{name}` (use up to {MAX_SEGMENTS} segments of letters, digits, `_`, `-`)"
+            )));
         }
         Ok(Scope(name.to_string()))
     }
@@ -59,7 +64,11 @@ pub struct Database {
 
 impl Database {
     pub fn new(backend: Arc<dyn Backend>) -> Database {
-        Database { backend, scope: None, locks: Default::default() }
+        Database {
+            backend,
+            scope: None,
+            locks: Default::default(),
+        }
     }
 
     /// Volatile database in memory.
@@ -86,15 +95,26 @@ impl Database {
             None => Scope::new(name)?,
             Some(s) => s.child(name)?,
         };
-        Ok(Database { backend: self.backend.clone(), scope: Some(scope), locks: self.locks.clone() })
+        Ok(Database {
+            backend: self.backend.clone(),
+            scope: Some(scope),
+            locks: self.locks.clone(),
+        })
     }
 
     fn ns(&self) -> Result<&str, DbError> {
-        self.scope.as_ref().map(|s| s.as_str()).ok_or(DbError::ScopeRequired)
+        self.scope
+            .as_ref()
+            .map(|s| s.as_str())
+            .ok_or(DbError::ScopeRequired)
     }
 
     fn check_col(col: &str) -> Result<(), DbError> {
-        if valid_segment(col) { Ok(()) } else { Err(DbError::Invalid(format!("bad collection name `{col}`"))) }
+        if valid_segment(col) {
+            Ok(())
+        } else {
+            Err(DbError::Invalid(format!("bad collection name `{col}`")))
+        }
     }
 
     /// Lock shared by every handle on this database for one collection (used for read-modify-write).
@@ -139,11 +159,24 @@ mod tests {
     #[test]
     fn scope_validation() {
         assert!(Scope::new("a/b-c_d").is_ok());
-        for bad in ["", "a//b", "../x", "a/../b", "a b", "a/", "/a", "é", &"x".repeat(65), "a/b/c/d/e/f/g/h/i"] {
+        for bad in [
+            "",
+            "a//b",
+            "../x",
+            "a/../b",
+            "a b",
+            "a/",
+            "/a",
+            "é",
+            &"x".repeat(65),
+            "a/b/c/d/e/f/g/h/i",
+        ] {
             assert!(Scope::new(bad).is_err(), "{bad}");
         }
         let s = Scope::new("app").unwrap();
-        assert!(s.contains("app") && s.contains("app/x") && !s.contains("apple") && !s.contains("ap"));
+        assert!(
+            s.contains("app") && s.contains("app/x") && !s.contains("apple") && !s.contains("ap")
+        );
     }
 
     #[test]

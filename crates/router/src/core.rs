@@ -80,10 +80,16 @@ impl Headers {
         Self::default()
     }
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.0.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.0
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
     pub fn get_all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
-        self.0.iter().filter(move |(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.0
+            .iter()
+            .filter(move |(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
     /// Replace any existing header of that name.
     pub fn set(&mut self, name: &str, value: impl Into<String>) {
@@ -176,7 +182,10 @@ impl Request {
     }
 
     pub fn query_param(&self, name: &str) -> Option<&str> {
-        self.query.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+        self.query
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
     }
 
     pub fn cookie(&self, name: &str) -> Option<String> {
@@ -219,7 +228,12 @@ impl Request {
 pub fn normalize_host(h: &str) -> String {
     let h = h.trim().to_ascii_lowercase();
     if h.starts_with('[') {
-        return h.split(']').next().unwrap_or("").trim_start_matches('[').to_string();
+        return h
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('[')
+            .to_string();
     }
     match h.rsplit_once(':') {
         Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => host.to_string(),
@@ -275,10 +289,20 @@ pub const CT_GOPHER_MENU: &str = "application/x-gopher-menu";
 
 impl Response {
     pub fn new(status: u16) -> Response {
-        Response { status, content_type: CT_TEXT.into(), headers: Headers::new(), body: Vec::new() }
+        Response {
+            status,
+            content_type: CT_TEXT.into(),
+            headers: Headers::new(),
+            body: Vec::new(),
+        }
     }
     pub fn bytes(content_type: &str, body: impl Into<Vec<u8>>) -> Response {
-        Response { status: 200, content_type: content_type.into(), headers: Headers::new(), body: body.into() }
+        Response {
+            status: 200,
+            content_type: content_type.into(),
+            headers: Headers::new(),
+            body: body.into(),
+        }
     }
     pub fn text(s: impl Into<String>) -> Response {
         Response::bytes(CT_TEXT, s.into().into_bytes())
@@ -429,12 +453,21 @@ mod tests {
     fn target_parsing() {
         let (p, q) = split_target("/a%20b/c?x=1&y=hello+world&z#frag");
         assert_eq!(p, "/a b/c");
-        assert_eq!(q, vec![("x".into(), "1".into()), ("y".into(), "hello world".into()), ("z".into(), "".into())]);
+        assert_eq!(
+            q,
+            vec![
+                ("x".into(), "1".into()),
+                ("y".into(), "hello world".into()),
+                ("z".into(), "".into())
+            ]
+        );
     }
 
     #[test]
     fn cookies_and_headers() {
-        let r = Request::get("/").with_header("Cookie", "a=1; session_id=abc; b=2").with_header("Host", "Example.COM:8080");
+        let r = Request::get("/")
+            .with_header("Cookie", "a=1; session_id=abc; b=2")
+            .with_header("Host", "Example.COM:8080");
         assert_eq!(r.cookie("session_id").as_deref(), Some("abc"));
         assert_eq!(r.host.as_deref(), Some("example.com"));
         assert_eq!(r.header("COOKIE").is_some(), true);
@@ -452,7 +485,10 @@ mod tests {
     fn response_builders() {
         let r = Response::error(400, "no");
         assert_eq!(r.status, 400);
-        assert_eq!(r.json_body().unwrap().get("msg").unwrap().as_str(), Some("no"));
+        assert_eq!(
+            r.json_body().unwrap().get("msg").unwrap().as_str(),
+            Some("no")
+        );
         assert_eq!(Response::redirect("/x").headers.get("location"), Some("/x"));
     }
 
@@ -460,8 +496,16 @@ mod tests {
     fn page_negotiation() {
         let page = element::Page::new("T").add(element::text("hi"));
         let mut req = Request::get("/");
-        assert!(Response::page(&req, &page).content_type.starts_with("text/html"));
+        assert!(
+            Response::page(&req, &page)
+                .content_type
+                .starts_with("text/html")
+        );
         req.protocol = Protocol::Gemini;
-        assert!(Response::page(&req, &page).content_type.starts_with("text/gemini"));
+        assert!(
+            Response::page(&req, &page)
+                .content_type
+                .starts_with("text/gemini")
+        );
     }
 }

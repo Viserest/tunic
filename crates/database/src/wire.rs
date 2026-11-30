@@ -1,4 +1,4 @@
-//! Frame format: `[u8 type][u32 big-endian length][json payload]`.
+//! Frame format: `[u8 type][u32 big-endian length][binary payload]` (see `utils::bin`).
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -11,13 +11,16 @@ pub const RESPONSE: u8 = 1;
 pub const SYNC: u8 = 2;
 pub const HELLO: u8 = 3;
 
-pub const MAGIC: &str = "tunic-db/1";
+pub const MAGIC: &str = "tunic-db/2";
 const MAX_FRAME: usize = 256 * 1024 * 1024;
 
 pub fn write_frame(w: &mut impl Write, ty: u8, v: &Value) -> io::Result<()> {
-    let payload = v.to_json().into_bytes();
+    let payload = utils::bin::encode(v);
     if payload.len() > MAX_FRAME {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "frame too large"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "frame too large",
+        ));
     }
     let mut buf = Vec::with_capacity(5 + payload.len());
     buf.push(ty);
@@ -28,12 +31,18 @@ pub fn write_frame(w: &mut impl Write, ty: u8, v: &Value) -> io::Result<()> {
 }
 
 fn is_timeout(e: &io::Error) -> bool {
-    matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted)
+    matches!(
+        e.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted
+    )
 }
 
 /// Read one frame. With a `shutdown`, an idle connection is abandoned when it triggers (the
 /// stream must have a short read timeout). `Ok(None)` = clean EOF or shutdown.
-pub fn read_frame(r: &mut BufReader<TcpStream>, shutdown: Option<&Shutdown>) -> io::Result<Option<(u8, Value)>> {
+pub fn read_frame(
+    r: &mut BufReader<TcpStream>,
+    shutdown: Option<&Shutdown>,
+) -> io::Result<Option<(u8, Value)>> {
     // wait for the first byte
     loop {
         match r.fill_buf() {
@@ -55,12 +64,15 @@ pub fn read_frame(r: &mut BufReader<TcpStream>, shutdown: Option<&Shutdown>) -> 
     read_exact(r, &mut head, deadline)?;
     let len = u32::from_be_bytes([head[1], head[2], head[3], head[4]]) as usize;
     if len > MAX_FRAME {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "frame too large"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "frame too large",
+        ));
     }
     let mut payload = vec![0u8; len];
     read_exact(r, &mut payload, deadline)?;
-    let text = String::from_utf8(payload).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "frame is not utf-8"))?;
-    let v = utils::json::parse(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+    let v =
+        utils::bin::decode(&payload).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     Ok(Some((head[0], v)))
 }
 

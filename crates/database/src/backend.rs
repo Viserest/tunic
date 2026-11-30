@@ -50,8 +50,10 @@ struct State {
 
 /// In-memory storage, optionally persisted to a directory.
 ///
-/// Layout on disk: `<root>/<scope segments>/<collection>.jsonl`, an append-only log with one
-/// `{"id":..,"value":..}` (put) or `{"id":..,"deleted":true}` line per change. Logs are replayed
+/// Layout on disk: `<root>/<scope segments>/<collection>.tlog`, an append-only binary log of
+/// `[u32 length][utils::bin value]` records, each `{"id":..,"value":..}` (put) or
+/// `{"id":..,"deleted":true}`. A `<collection>.jsonl` written by an older version is read once and
+/// converted. Logs are replayed
 /// when a collection is first used and rewritten (compacted) if they hold mostly dead lines.
 /// A torn last line (crash mid-write) is ignored.
 pub struct LocalBackend {
@@ -74,10 +76,17 @@ impl DirLock {
                     return Ok(DirLock(path));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let pid: Option<u32> = fs::read_to_string(&path).ok().and_then(|s| s.trim().parse().ok());
-                    let alive = pid.is_some_and(|p| p != me && Path::new(&format!("/proc/{p}")).exists());
+                    let pid: Option<u32> = fs::read_to_string(&path)
+                        .ok()
+                        .and_then(|s| s.trim().parse().ok());
+                    let alive =
+                        pid.is_some_and(|p| p != me && Path::new(&format!("/proc/{p}")).exists());
                     if alive {
-                        return Err(DbError::Io(format!("data directory {} is in use by process {}", root.display(), pid.unwrap())));
+                        return Err(DbError::Io(format!(
+                            "data directory {} is in use by process {}",
+                            root.display(),
+                            pid.unwrap()
+                        )));
                     }
                     let _ = fs::remove_file(&path); // stale lock from a dead process
                 }
@@ -96,14 +105,24 @@ impl Drop for DirLock {
 
 impl LocalBackend {
     pub fn memory() -> Self {
-        LocalBackend { root: None, state: Mutex::new(State::default()), sync_writes: false, _lock: None }
+        LocalBackend {
+            root: None,
+            state: Mutex::new(State::default()),
+            sync_writes: false,
+            _lock: None,
+        }
     }
 
     pub fn open(root: impl AsRef<Path>) -> Result<Self, DbError> {
         let root = root.as_ref().to_path_buf();
         fs::create_dir_all(&root)?;
         let lock = DirLock::acquire(&root)?;
-        Ok(LocalBackend { root: Some(root), state: Mutex::new(State::default()), sync_writes: false, _lock: Some(lock) })
+        Ok(LocalBackend {
+            root: Some(root),
+            state: Mutex::new(State::default()),
+            sync_writes: false,
+            _lock: Some(lock),
+        })
     }
 
     /// `fsync` after every write (slower, survives power loss).
@@ -126,7 +145,7 @@ impl LocalBackend {
         for seg in ns.split('/') {
             p.push(seg);
         }
-        p.push(format!("{col}.jsonl"));
+        p.push(format!("{col}.tlog"));
         Some(p)
     }
 
@@ -137,29 +156,57 @@ impl LocalBackend {
         }
         let mut map = BTreeMap::new();
         if let Some(path) = self.path(ns, col) {
-            if let Ok(text) = fs::read_to_string(&path) {
-                let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-                let mut dead = 0usize;
-                for (n, line) in lines.iter().enumerate() {
-                    match utils::json::parse(line) {
-                        Ok(v) => {
-                            let Some(id) = v.get("id").and_then(|i| i.as_str()) else { continue };
-                            if v.get("deleted").and_then(|d| d.as_bool()) == Some(true) {
-                                dead += 1 + map.remove(id).is_some() as usize;
-                            } else if let Some(val) = v.get("value") {
-                                dead += map.insert(id.to_string(), val.clone()).is_some() as usize;
-                            }
+            let legacy = path.with_extension("jsonl");
+            let mut dead = 0usize;
+            let mut apply = |v: &Value, map: &mut BTreeMap<String, Value>| {
+                let Some(id) = v.get("id").and_then(|i| i.as_str()) else {
+                    return;
+                };
+                if v.get("deleted").and_then(|d| d.as_bool()) == Some(true) {
+                    dead += 1 + map.remove(id).is_some() as usize;
+                } else if let Some(val) = v.get("value") {
+                    dead += map.insert(id.to_string(), val.clone()).is_some() as usize;
+                }
+            };
+            if let Ok(bytes) = fs::read(&path) {
+                let mut pos = 0usize;
+                while pos + 4 <= bytes.len() {
+                    let len = u32::from_be_bytes(bytes[pos..pos + 4].try_into().unwrap()) as usize;
+                    let Some(body) = bytes.get(pos + 4..pos + 4 + len) else {
+                        break;
+                    }; // torn tail after a crash
+                    match utils::bin::decode(body) {
+                        Ok(v) => apply(&v, &mut map),
+                        Err(e) => {
+                            return Err(DbError::Io(format!(
+                                "{}: record at byte {pos}: {e}",
+                                path.display()
+                            )));
                         }
-                        // a torn final line is normal after a crash; earlier corruption is not
-                        Err(e) if n + 1 == lines.len() => {
-                            let _ = e;
-                        }
-                        Err(e) => return Err(DbError::Io(format!("{}: line {}: {e}", path.display(), n + 1))),
                     }
+                    pos += 4 + len;
                 }
                 if dead > 64 && dead > map.len() {
                     Self::compact(&path, &map)?;
                 }
+            } else if let Ok(text) = fs::read_to_string(&legacy) {
+                // an older version stored json lines: convert once, keep the old file as .jsonl.old
+                let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+                for (n, line) in lines.iter().enumerate() {
+                    match utils::json::parse(line) {
+                        Ok(v) => apply(&v, &mut map),
+                        Err(_) if n + 1 == lines.len() => {}
+                        Err(e) => {
+                            return Err(DbError::Io(format!(
+                                "{}: line {}: {e}",
+                                legacy.display(),
+                                n + 1
+                            )));
+                        }
+                    }
+                }
+                Self::compact(&path, &map)?;
+                let _ = fs::rename(&legacy, legacy.with_extension("jsonl.old"));
             }
         }
         st.data.insert(key.clone(), map);
@@ -167,12 +214,22 @@ impl LocalBackend {
         Ok(())
     }
 
+    fn record(v: &Value) -> Vec<u8> {
+        let body = utils::bin::encode(v);
+        let mut out = Vec::with_capacity(4 + body.len());
+        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        out.extend_from_slice(&body);
+        out
+    }
+
     fn compact(path: &Path, map: &BTreeMap<String, Value>) -> Result<(), DbError> {
-        let tmp = path.with_extension("jsonl.tmp");
+        let tmp = path.with_extension("tlog.tmp");
         {
             let mut f = File::create(&tmp)?;
             for (id, v) in map {
-                writeln!(f, "{}", json_obj! {"id" => id.as_str(), "value" => v.clone()})?;
+                f.write_all(&Self::record(
+                    &json_obj! {"id" => id.as_str(), "value" => v.clone()},
+                ))?;
             }
             f.sync_data()?;
         }
@@ -181,17 +238,22 @@ impl LocalBackend {
     }
 
     fn append(&self, st: &mut State, ns: &str, col: &str, line: &Value) -> Result<(), DbError> {
-        let Some(path) = self.path(ns, col) else { return Ok(()) };
+        let Some(path) = self.path(ns, col) else {
+            return Ok(());
+        };
         let key = (ns.to_string(), col.to_string());
         if !st.files.contains_key(&key) {
             if let Some(dir) = path.parent() {
                 fs::create_dir_all(dir)?;
             }
-            st.files.insert(key.clone(), OpenOptions::new().create(true).append(true).open(&path)?);
+            st.files.insert(
+                key.clone(),
+                OpenOptions::new().create(true).append(true).open(&path)?,
+            );
         }
         let f = st.files.get_mut(&key).unwrap();
-        // one write call per line keeps lines intact
-        f.write_all(format!("{line}\n").as_bytes())?;
+        // one write call per record keeps records intact
+        f.write_all(&Self::record(line))?;
         if self.sync_writes {
             f.sync_data()?;
         }
@@ -204,15 +266,27 @@ impl Backend for LocalBackend {
         Self::check(ns, col)?;
         let mut st = lock(&self.state);
         self.load(&mut st, ns, col)?;
-        Ok(st.data.get(&(ns.to_string(), col.to_string())).and_then(|m| m.get(id)).cloned())
+        Ok(st
+            .data
+            .get(&(ns.to_string(), col.to_string()))
+            .and_then(|m| m.get(id))
+            .cloned())
     }
 
     fn put(&self, ns: &str, col: &str, id: &str, value: &Value) -> Result<(), DbError> {
         Self::check(ns, col)?;
         let mut st = lock(&self.state);
         self.load(&mut st, ns, col)?;
-        self.append(&mut st, ns, col, &json_obj! {"id" => id, "value" => value.clone()})?;
-        st.data.get_mut(&(ns.to_string(), col.to_string())).unwrap().insert(id.to_string(), value.clone());
+        self.append(
+            &mut st,
+            ns,
+            col,
+            &json_obj! {"id" => id, "value" => value.clone()},
+        )?;
+        st.data
+            .get_mut(&(ns.to_string(), col.to_string()))
+            .unwrap()
+            .insert(id.to_string(), value.clone());
         Ok(())
     }
 
@@ -233,7 +307,11 @@ impl Backend for LocalBackend {
         Self::check(ns, col)?;
         let mut st = lock(&self.state);
         self.load(&mut st, ns, col)?;
-        Ok(st.data.get(&(ns.to_string(), col.to_string())).map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default())
+        Ok(st
+            .data
+            .get(&(ns.to_string(), col.to_string()))
+            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default())
     }
 
     fn collections(&self, ns: &str) -> Result<Vec<String>, DbError> {
@@ -254,7 +332,11 @@ impl Backend for LocalBackend {
             ns.split('/').for_each(|s| dir.push(s));
             if let Ok(rd) = fs::read_dir(dir) {
                 for e in rd.flatten() {
-                    if let Some(name) = e.file_name().to_str().and_then(|n| n.strip_suffix(".jsonl")) {
+                    if let Some(name) = e
+                        .file_name()
+                        .to_str()
+                        .and_then(|n| n.strip_suffix(".tlog").or_else(|| n.strip_suffix(".jsonl")))
+                    {
                         set.insert(name.to_string());
                     }
                 }
@@ -279,9 +361,16 @@ impl Backend for LocalBackend {
                     let name = e.file_name().to_string_lossy().into_owned();
                     let p = e.path();
                     if p.is_dir() {
-                        let child = if ns.is_empty() { name.clone() } else { format!("{ns}/{name}") };
+                        let child = if ns.is_empty() {
+                            name.clone()
+                        } else {
+                            format!("{ns}/{name}")
+                        };
                         walk(&p, &child, out);
-                    } else if let Some(col) = name.strip_suffix(".jsonl") {
+                    } else if let Some(col) = name
+                        .strip_suffix(".tlog")
+                        .or_else(|| name.strip_suffix(".jsonl"))
+                    {
                         if !ns.is_empty() {
                             out.push((ns.to_string(), col.to_string()));
                         }
@@ -299,7 +388,12 @@ impl Backend for LocalBackend {
                 continue;
             }
             for (id, value) in self.list(&ns, &col)? {
-                out.push(Entry { ns: ns.clone(), col: col.clone(), id, value });
+                out.push(Entry {
+                    ns: ns.clone(),
+                    col: col.clone(),
+                    id,
+                    value,
+                });
             }
         }
         Ok(out)
@@ -317,11 +411,15 @@ pub struct RoutedBackend {
 
 impl RoutedBackend {
     pub fn new(default: Arc<dyn Backend>) -> Self {
-        RoutedBackend { default, routes: Vec::new() }
+        RoutedBackend {
+            default,
+            routes: Vec::new(),
+        }
     }
 
     pub fn route(mut self, scope_prefix: &str, backend: Arc<dyn Backend>) -> Self {
-        self.routes.push((scope_prefix.trim_matches('/').to_string(), backend));
+        self.routes
+            .push((scope_prefix.trim_matches('/').to_string(), backend));
         self.routes.sort_by_key(|(p, _)| std::cmp::Reverse(p.len()));
         self
     }
@@ -387,7 +485,10 @@ mod tests {
         assert_eq!(b.get("a", "c", "1").unwrap(), None);
         b.put("a", "c", "2", &Value::Int(2)).unwrap();
         b.put("a", "c", "1", &Value::Int(1)).unwrap();
-        assert_eq!(b.list("a", "c").unwrap(), vec![("1".into(), Value::Int(1)), ("2".into(), Value::Int(2))]);
+        assert_eq!(
+            b.list("a", "c").unwrap(),
+            vec![("1".into(), Value::Int(1)), ("2".into(), Value::Int(2))]
+        );
         assert!(b.delete("a", "c", "1").unwrap());
         assert!(!b.delete("a", "c", "1").unwrap());
         assert_eq!(b.collections("a").unwrap(), vec!["c".to_string()]);
@@ -399,13 +500,24 @@ mod tests {
         let dir = tmp();
         {
             let b = LocalBackend::open(&dir).unwrap();
-            b.put("app/x", "things", "1", &json_obj! {"n" => 1}).unwrap();
-            b.put("app/x", "things", "2", &json_obj! {"n" => 2}).unwrap();
-            b.put("app/x", "things", "1", &json_obj! {"n" => 10}).unwrap();
+            b.put("app/x", "things", "1", &json_obj! {"n" => 1})
+                .unwrap();
+            b.put("app/x", "things", "2", &json_obj! {"n" => 2})
+                .unwrap();
+            b.put("app/x", "things", "1", &json_obj! {"n" => 10})
+                .unwrap();
             b.delete("app/x", "things", "2").unwrap();
         }
         let b = LocalBackend::open(&dir).unwrap();
-        assert_eq!(b.get("app/x", "things", "1").unwrap().unwrap().path("n").unwrap().as_i64(), Some(10));
+        assert_eq!(
+            b.get("app/x", "things", "1")
+                .unwrap()
+                .unwrap()
+                .path("n")
+                .unwrap()
+                .as_i64(),
+            Some(10)
+        );
         assert_eq!(b.get("app/x", "things", "2").unwrap(), None);
         assert_eq!(b.dump("app").unwrap().len(), 1);
         assert_eq!(b.dump("other").unwrap().len(), 0);
@@ -421,14 +533,15 @@ mod tests {
                 b.put("s", "c", "k", &Value::Int(i)).unwrap();
             }
         }
-        let path = dir.join("s").join("c.jsonl");
+        let path = dir.join("s").join("c.tlog");
         let mut f = OpenOptions::new().append(true).open(&path).unwrap();
-        f.write_all(b"{\"id\":\"k\",\"val").unwrap(); // torn write
+        f.write_all(&[0, 0, 0, 40, 7, 0, 0]).unwrap(); // torn write: header promises 40 bytes
         drop(f);
         let b = LocalBackend::open(&dir).unwrap();
         assert_eq!(b.get("s", "c", "k").unwrap(), Some(Value::Int(299)));
-        // compaction rewrote the log down to one line
-        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 1);
+        // compaction rewrote the log down to one record
+        let size = fs::metadata(&path).unwrap().len();
+        assert!(size < 80, "compacted log is {size} bytes");
         fs::remove_dir_all(dir).ok();
     }
 
@@ -436,9 +549,32 @@ mod tests {
     fn corruption_in_the_middle_is_an_error() {
         let dir = tmp();
         fs::create_dir_all(dir.join("s")).unwrap();
-        fs::write(dir.join("s").join("c.jsonl"), "not json\n{\"id\":\"a\",\"value\":1}\n").unwrap();
+        let mut bytes = vec![0, 0, 0, 2, 9, 9]; // a record with an unknown tag
+        bytes.extend(LocalBackend::record(&json_obj! {"id" => "a", "value" => 1}));
+        fs::write(dir.join("s").join("c.tlog"), bytes).unwrap();
         let b = LocalBackend::open(&dir).unwrap();
         assert!(b.get("s", "c", "a").is_err());
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn json_logs_of_older_versions_are_converted() {
+        let dir = tmp();
+        fs::create_dir_all(dir.join("s")).unwrap();
+        fs::write(dir.join("s").join("c.jsonl"), "{\"id\":\"a\",\"value\":1}\n{\"id\":\"b\",\"value\":2}\n{\"id\":\"a\",\"deleted\":true}\n").unwrap();
+        {
+            let b = LocalBackend::open(&dir).unwrap();
+            assert_eq!(b.get("s", "c", "a").unwrap(), None);
+            assert_eq!(b.get("s", "c", "b").unwrap(), Some(Value::Int(2)));
+        }
+        assert!(
+            dir.join("s").join("c.tlog").exists() && dir.join("s").join("c.jsonl.old").exists()
+        );
+        let b = LocalBackend::open(&dir).unwrap();
+        assert_eq!(
+            b.list("s", "c").unwrap(),
+            vec![("b".to_string(), Value::Int(2))]
+        );
         fs::remove_dir_all(dir).ok();
     }
 

@@ -39,7 +39,10 @@ impl Shutdown {
             return true;
         }
         let g = crate::lock(&self.inner.lock);
-        let _ = self.inner.cv.wait_timeout_while(g, d, |_| !self.is_triggered());
+        let _ = self
+            .inner
+            .cv
+            .wait_timeout_while(g, d, |_| !self.is_triggered());
         self.is_triggered()
     }
 

@@ -42,6 +42,7 @@ pub use element;
 pub use food;
 pub use hpc;
 pub use intelligence;
+pub use media;
 pub use messages;
 pub use p2p;
 pub use router;

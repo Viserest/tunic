@@ -24,7 +24,9 @@ pub(crate) fn serve(conn: &mut Conn) {
             Ok(Parsed::Request { req, keep_alive }) => {
                 let head = req.method == Method::Head;
                 let resp = conn.router.handle(req);
-                if write_response(conn.reader.get_mut(), &resp, head, keep_alive).is_err() || !keep_alive {
+                if write_response(conn.reader.get_mut(), &resp, head, keep_alive).is_err()
+                    || !keep_alive
+                {
                     return;
                 }
             }
@@ -55,7 +57,9 @@ fn read_request(conn: &mut Conn) -> io::Result<Parsed> {
         Err(_) => return Ok(Parsed::Reject(400, "Bad Request")),
     };
     let mut parts = line.split(' ');
-    let (Some(m), Some(target), Some(version), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+    let (Some(m), Some(target), Some(version), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
         return Ok(Parsed::Reject(400, "Malformed request line"));
     };
     let http11 = match version {
@@ -70,7 +74,10 @@ fn read_request(conn: &mut Conn) -> io::Result<Parsed> {
         return Ok(Parsed::Reject(414, "URI too long"));
     }
     if !target.starts_with('/') && target != "*" {
-        return Ok(Parsed::Reject(400, "Only origin-form request targets are supported"));
+        return Ok(Parsed::Reject(
+            400,
+            "Only origin-form request targets are supported",
+        ));
     }
 
     // headers
@@ -100,16 +107,27 @@ fn read_request(conn: &mut Conn) -> io::Result<Parsed> {
     }
 
     // body framing
-    let te = headers.get("transfer-encoding").map(|s| s.to_ascii_lowercase());
+    let te = headers
+        .get("transfer-encoding")
+        .map(|s| s.to_ascii_lowercase());
     let cls: Vec<&str> = headers.get_all("content-length").collect();
     if te.is_some() && !cls.is_empty() {
-        return Ok(Parsed::Reject(400, "Both Content-Length and Transfer-Encoding"));
+        return Ok(Parsed::Reject(
+            400,
+            "Both Content-Length and Transfer-Encoding",
+        ));
     }
     if cls.windows(2).any(|w| w[0] != w[1]) {
         return Ok(Parsed::Reject(400, "Conflicting Content-Length"));
     }
-    if http11 && headers.get("expect").is_some_and(|e| e.eq_ignore_ascii_case("100-continue")) {
-        conn.reader.get_mut().write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
+    if http11
+        && headers
+            .get("expect")
+            .is_some_and(|e| e.eq_ignore_ascii_case("100-continue"))
+    {
+        conn.reader
+            .get_mut()
+            .write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
     }
     let mut body = Vec::new();
     if let Some(te) = te {
@@ -150,8 +168,15 @@ fn read_request(conn: &mut Conn) -> io::Result<Parsed> {
         body = read_exact_deadline(&mut conn.reader, n, deadline)?;
     }
 
-    let conn_hdr = headers.get("connection").map(|s| s.to_ascii_lowercase()).unwrap_or_default();
-    let keep_alive = if http11 { !conn_hdr.contains("close") } else { conn_hdr.contains("keep-alive") };
+    let conn_hdr = headers
+        .get("connection")
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let keep_alive = if http11 {
+        !conn_hdr.contains("close")
+    } else {
+        conn_hdr.contains("keep-alive")
+    };
     if http11 && headers.get("host").is_none() {
         return Ok(Parsed::Reject(400, "Missing Host header"));
     }
@@ -175,11 +200,21 @@ fn read_request(conn: &mut Conn) -> io::Result<Parsed> {
     Ok(Parsed::Request { req, keep_alive })
 }
 
-pub(crate) fn write_response(w: &mut dyn Write, resp: &Response, head_only: bool, keep_alive: bool) -> io::Result<()> {
+pub(crate) fn write_response(
+    w: &mut dyn Write,
+    resp: &Response,
+    head_only: bool,
+    keep_alive: bool,
+) -> io::Result<()> {
     let mut out = Vec::with_capacity(256 + resp.body.len());
-    out.extend_from_slice(format!("HTTP/1.1 {} {}\r\n", resp.status, reason(resp.status)).as_bytes());
+    out.extend_from_slice(
+        format!("HTTP/1.1 {} {}\r\n", resp.status, reason(resp.status)).as_bytes(),
+    );
     for (k, v) in resp.headers.iter() {
-        if matches!(k.to_ascii_lowercase().as_str(), "content-length" | "connection" | "transfer-encoding" | "content-type") {
+        if matches!(
+            k.to_ascii_lowercase().as_str(),
+            "content-length" | "connection" | "transfer-encoding" | "content-type"
+        ) {
             continue;
         }
         if k.contains(['\r', '\n']) || v.contains(['\r', '\n']) {
@@ -189,11 +224,21 @@ pub(crate) fn write_response(w: &mut dyn Write, resp: &Response, head_only: bool
     }
     let no_body = resp.status == 204 || resp.status == 304 || (100..200).contains(&resp.status);
     if !no_body {
-        out.extend_from_slice(format!("Content-Type: {}\r\n", resp.content_type.replace(['\r', '\n'], "")).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "Content-Type: {}\r\n",
+                resp.content_type.replace(['\r', '\n'], "")
+            )
+            .as_bytes(),
+        );
         out.extend_from_slice(format!("Content-Length: {}\r\n", resp.body.len()).as_bytes());
     }
     out.extend_from_slice(b"X-Content-Type-Options: nosniff\r\nServer: tunic\r\n");
-    out.extend_from_slice(if keep_alive { b"Connection: keep-alive\r\n" } else { b"Connection: close\r\n" });
+    out.extend_from_slice(if keep_alive {
+        b"Connection: keep-alive\r\n"
+    } else {
+        b"Connection: close\r\n"
+    });
     out.extend_from_slice(b"\r\n");
     if !head_only && !no_body {
         out.extend_from_slice(&resp.body);

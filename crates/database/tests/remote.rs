@@ -22,7 +22,10 @@ fn remote_roundtrip() {
     let remote = RemoteBackend::connect(&server.addr.to_string(), Some("secret")).unwrap();
     let db = Database::new(Arc::new(remote));
     let t: Table<Item> = Table::new(db.scope("app").unwrap()).unwrap();
-    let item = Item { id: Uuid::new_v4(), name: "x".into() };
+    let item = Item {
+        id: Uuid::new_v4(),
+        name: "x".into(),
+    };
     t.insert(&item).unwrap();
     assert_eq!(t.get(&item.id).unwrap(), Some(item.clone()));
     assert_eq!(t.count().unwrap(), 1);
@@ -40,13 +43,19 @@ fn remote_roundtrip() {
 fn auth_and_scope_limits() {
     let (server, _b, sd) = serve(Tokens::new().admin("root").scoped("hpc-token", "hpc"));
     let addr = server.addr.to_string();
-    assert!(RemoteBackend::connect(&addr, None).is_err(), "no token, not open");
+    assert!(
+        RemoteBackend::connect(&addr, None).is_err(),
+        "no token, not open"
+    );
     assert!(RemoteBackend::connect(&addr, Some("wrong")).is_err());
 
     let hpc = RemoteBackend::connect(&addr, Some("hpc-token")).unwrap();
     hpc.put("hpc", "jobs", "1", &Value::Int(1)).unwrap();
     hpc.put("hpc/child", "jobs", "1", &Value::Int(1)).unwrap();
-    assert!(matches!(hpc.put("user", "u", "1", &Value::Int(1)), Err(DbError::Denied(_))));
+    assert!(matches!(
+        hpc.put("user", "u", "1", &Value::Int(1)),
+        Err(DbError::Denied(_))
+    ));
     assert!(matches!(hpc.get("hpcx", "u", "1"), Err(DbError::Denied(_))));
     assert!(matches!(hpc.dump(""), Err(DbError::Denied(_))));
     assert_eq!(hpc.dump("hpc").unwrap().len(), 2);
@@ -70,7 +79,8 @@ fn open_server_and_reconnect() {
             let r = remote.clone();
             std::thread::spawn(move || {
                 for i in 0..25 {
-                    r.put("a", "c", &format!("{n}-{i}"), &Value::Int(i)).unwrap();
+                    r.put("a", "c", &format!("{n}-{i}"), &Value::Int(i))
+                        .unwrap();
                 }
             })
         })

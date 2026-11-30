@@ -77,8 +77,23 @@ pub struct Context {
 }
 
 impl Context {
-    pub(crate) fn new(config: Config, db: Database, shutdown: Shutdown, node: Option<Arc<Node>>) -> Context {
-        Context { config, db, shutdown, node, routes: Router::new(), links: vec![], threads: vec![], services: HashMap::new(), enabled: vec![] }
+    pub(crate) fn new(
+        config: Config,
+        db: Database,
+        shutdown: Shutdown,
+        node: Option<Arc<Node>>,
+    ) -> Context {
+        Context {
+            config,
+            db,
+            shutdown,
+            node,
+            routes: Router::new(),
+            links: vec![],
+            threads: vec![],
+            services: HashMap::new(),
+            enabled: vec![],
+        }
     }
 
     /// Open a database scope (`"drive"`, `"team/chat"`). A scope is mandatory for all data access.
@@ -88,7 +103,10 @@ impl Context {
 
     /// The scope a feature should use: its `<feature>.scope` setting, else `default`.
     pub fn scope_of(&self, feature: &str, default: &str) -> Result<Database, String> {
-        let name = self.config.str(&format!("{feature}.scope")).unwrap_or_else(|| default.to_string());
+        let name = self
+            .config
+            .str(&format!("{feature}.scope"))
+            .unwrap_or_else(|| default.to_string());
         self.scope(&name)
     }
 
@@ -114,7 +132,9 @@ impl Context {
     }
 
     pub fn node(&self) -> Result<Arc<Node>, String> {
-        self.node.clone().ok_or_else(|| "this feature needs the p2p node: set p2p.port and/or p2p.join".to_string())
+        self.node.clone().ok_or_else(|| {
+            "this feature needs the p2p node: set p2p.port and/or p2p.join".to_string()
+        })
     }
 
     /// Share a service with features that start later (and with the running app handle).
@@ -123,7 +143,10 @@ impl Context {
     }
 
     pub fn get<T: Any + Send + Sync + Clone>(&self) -> Option<T> {
-        self.services.get(&TypeId::of::<T>()).and_then(|b| b.downcast_ref::<T>()).cloned()
+        self.services
+            .get(&TypeId::of::<T>())
+            .and_then(|b| b.downcast_ref::<T>())
+            .cloned()
     }
 
     pub fn is_enabled(&self, feature: &str) -> bool {

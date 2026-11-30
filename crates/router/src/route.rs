@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
@@ -22,7 +22,11 @@ fn parse_pattern(p: &str) -> Vec<Seg> {
             if let Some(n) = s.strip_prefix(':') {
                 Seg::Param(n.to_string())
             } else if let Some(n) = s.strip_prefix('*') {
-                Seg::Rest(if n.is_empty() { "rest".into() } else { n.to_string() })
+                Seg::Rest(if n.is_empty() {
+                    "rest".into()
+                } else {
+                    n.to_string()
+                })
             } else {
                 Seg::Lit(s.to_string())
             }
@@ -49,7 +53,11 @@ fn match_path(segs: &[Seg], path: &str) -> Option<HashMap<String, String>> {
             }
         }
     }
-    if parts.len() == segs.len() { Some(params) } else { None }
+    if parts.len() == segs.len() {
+        Some(params)
+    } else {
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -60,32 +68,73 @@ struct Route {
     tag: Option<String>,
 }
 
+/// Route tags are free-form, `/`-separated hierarchies such as `calendar/public`, `calendar/authed`
+/// or `calendar/apis`. They have no schema: they only keep routes apart, so that one server can serve
+/// the calendar pages and another the calendar api.
+///
+/// A *pattern* is a list of segments; it matches a tag when it is the same or a prefix of it, and the
+/// segment `*` matches any one segment: `calendar` matches `calendar/apis`, `*/apis` matches
+/// `calendar/apis` and `food/apis`, `calendar/apis` matches only itself (and anything below it).
+pub fn tag_matches(pattern: &str, tag: &str) -> bool {
+    let p: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let t: Vec<&str> = tag.split('/').filter(|s| !s.is_empty()).collect();
+    p.len() <= t.len() && p.iter().zip(&t).all(|(a, b)| *a == "*" || a == b)
+}
+
 /// Which route tags are served and from where.
 ///
-/// A route carrying tag `admin` is only reachable when the tag is enabled, and (if an access rule
-/// exists for the tag) only from client addresses inside the rule.
+/// A route with tag `calendar/apis` is reachable when `all_tags` is set or some enabled pattern
+/// matches it, and, if access rules match it, only from client addresses inside the most specific
+/// matching rule.
 #[derive(Clone, Debug)]
 pub struct Policy {
     pub all_tags: bool,
-    pub tags: HashSet<String>,
-    pub access: HashMap<String, Vec<NetworkRule>>,
+    /// Patterns of the tags served when `all_tags` is off.
+    pub tags: Vec<String>,
+    /// `(pattern, networks)`; the most specific matching pattern decides. No match: open.
+    pub access: Vec<(String, Vec<NetworkRule>)>,
 }
 
 impl Default for Policy {
     fn default() -> Self {
-        Policy { all_tags: true, tags: HashSet::new(), access: HashMap::new() }
+        Policy {
+            all_tags: true,
+            tags: Vec::new(),
+            access: Vec::new(),
+        }
     }
 }
 
 impl Policy {
     pub fn tag_enabled(&self, tag: &str) -> bool {
-        self.all_tags || self.tags.contains(tag)
+        self.all_tags || self.tags.iter().any(|p| tag_matches(p, tag))
     }
-    pub fn allow(&mut self, tag: &str, rule: NetworkRule) {
-        self.access.entry(tag.to_string()).or_default().push(rule);
+    /// Allow `rule` for tags matching `pattern` (several calls add several networks).
+    pub fn allow(&mut self, pattern: &str, rule: NetworkRule) {
+        match self.access.iter_mut().find(|(p, _)| p == pattern) {
+            Some((_, rules)) => rules.push(rule),
+            None => self.access.push((pattern.to_string(), vec![rule])),
+        }
+    }
+    /// Replace the networks of one pattern.
+    pub fn set_access(&mut self, pattern: &str, rules: Vec<NetworkRule>) {
+        self.access.retain(|(p, _)| p != pattern);
+        self.access.push((pattern.to_string(), rules));
+    }
+    fn rules_for(&self, tag: &str) -> Option<&Vec<NetworkRule>> {
+        // literal segments weigh more than wildcards, then longer wins
+        let weight = |p: &str| {
+            let segs: Vec<&str> = p.split('/').filter(|s| !s.is_empty()).collect();
+            (segs.iter().filter(|s| **s != "*").count(), segs.len())
+        };
+        self.access
+            .iter()
+            .filter(|(p, _)| tag_matches(p, tag))
+            .max_by_key(|(p, _)| weight(p))
+            .map(|(_, r)| r)
     }
     pub fn permits(&self, tag: &str, peer: Option<std::net::SocketAddr>) -> bool {
-        match (self.access.get(tag), peer) {
+        match (self.rules_for(tag), peer) {
             (None, _) => true,
             // in-process calls (tests, library use) have no peer address
             (_, None) => true,
@@ -115,7 +164,12 @@ impl Router {
     where
         F: Fn(&Request) -> Response + Send + Sync + 'static,
     {
-        self.routes.push(Route { method, segs: parse_pattern(pattern), handler: Arc::new(handler), tag: None });
+        self.routes.push(Route {
+            method,
+            segs: parse_pattern(pattern),
+            handler: Arc::new(handler),
+            tag: None,
+        });
         self
     }
 
@@ -128,7 +182,11 @@ impl Router {
     pub fn put<F: Fn(&Request) -> Response + Send + Sync + 'static>(self, p: &str, h: F) -> Self {
         self.route(Some(Method::Put), p, h)
     }
-    pub fn delete<F: Fn(&Request) -> Response + Send + Sync + 'static>(self, p: &str, h: F) -> Self {
+    pub fn delete<F: Fn(&Request) -> Response + Send + Sync + 'static>(
+        self,
+        p: &str,
+        h: F,
+    ) -> Self {
         self.route(Some(Method::Delete), p, h)
     }
     /// Any method.
@@ -146,6 +204,27 @@ impl Router {
     pub fn tagged(mut self, tag: &str) -> Self {
         for r in &mut self.routes {
             r.tag.get_or_insert_with(|| tag.to_string());
+        }
+        self
+    }
+
+    /// Tag the route added last (replacing any tag it had): per-route tagging.
+    pub fn tag(mut self, tag: &str) -> Self {
+        if let Some(r) = self.routes.last_mut() {
+            r.tag = Some(tag.to_string());
+        }
+        self
+    }
+
+    /// Push `prefix` onto the tag of every route of this router: untagged routes get `prefix`,
+    /// `public` becomes `prefix/public`. Per-router tagging that reaches all nested routes.
+    pub fn scoped(mut self, prefix: &str) -> Self {
+        let prefix = prefix.trim_matches('/');
+        for r in &mut self.routes {
+            r.tag = Some(match r.tag.take() {
+                Some(t) => format!("{prefix}/{t}"),
+                None => prefix.to_string(),
+            });
         }
         self
     }
@@ -202,7 +281,13 @@ impl Router {
                         Seg::Rest(p) => format!("/*{p}"),
                     })
                     .collect();
-                (r.method.map(|m| m.to_string()).unwrap_or_else(|| "ANY".into()), if pat.is_empty() { "/".into() } else { pat }, r.tag.clone())
+                (
+                    r.method
+                        .map(|m| m.to_string())
+                        .unwrap_or_else(|| "ANY".into()),
+                    if pat.is_empty() { "/".into() } else { pat },
+                    r.tag.clone(),
+                )
             })
             .collect()
     }
@@ -222,11 +307,17 @@ impl Router {
     }
 
     fn handle_paths(&self, mut req: Request) -> Response {
-        let method = if req.method == Method::Head { Method::Get } else { req.method };
+        let method = if req.method == Method::Head {
+            Method::Get
+        } else {
+            req.method
+        };
         let mut path_matched = false;
         let mut allowed: Vec<&'static str> = Vec::new();
         for r in &self.routes {
-            let Some(params) = match_path(&r.segs, &req.path) else { continue };
+            let Some(params) = match_path(&r.segs, &req.path) else {
+                continue;
+            };
             path_matched = true;
             if let Some(m) = r.method {
                 if m != method {
@@ -277,13 +368,20 @@ mod tests {
     fn matches_methods_and_params() {
         let r = Router::new()
             .get("/", ok("home"))
-            .get("/user/:id", |req| Response::text(req.param("id").unwrap().to_string()))
+            .get("/user/:id", |req| {
+                Response::text(req.param("id").unwrap().to_string())
+            })
             .post("/user/:id", ok("post"))
-            .get("/files/*path", |req| Response::text(req.param("path").unwrap().to_string()));
+            .get("/files/*path", |req| {
+                Response::text(req.param("path").unwrap().to_string())
+            });
         assert_eq!(r.handle(Request::get("/")).body_str(), "home");
         assert_eq!(r.handle(Request::get("/user/42")).body_str(), "42");
         assert_eq!(r.handle(Request::post("/user/42", "")).body_str(), "post");
-        assert_eq!(r.handle(Request::get("/files/a/b/c.txt")).body_str(), "a/b/c.txt");
+        assert_eq!(
+            r.handle(Request::get("/files/a/b/c.txt")).body_str(),
+            "a/b/c.txt"
+        );
         assert_eq!(r.handle(Request::get("/nope")).status, 404);
         let m = r.handle(Request::new(Method::Delete, "/user/1"));
         assert_eq!(m.status, 405);
@@ -296,19 +394,101 @@ mod tests {
     #[test]
     fn nest_and_tags() {
         let inner = Router::new().get("/page", ok("p")).tagged("admin");
-        let mut r = Router::new().nest("/app", inner).get("/pub", ok("pub")).tagged("public");
+        let mut r = Router::new()
+            .nest("/app", inner)
+            .get("/pub", ok("pub"))
+            .tagged("public");
         assert_eq!(r.handle(Request::get("/app/page")).body_str(), "p");
         // disable admin
         r.policy.all_tags = false;
-        r.policy.tags.insert("public".into());
+        r.policy.tags.push("public".into());
         assert_eq!(r.handle(Request::get("/app/page")).status, 404);
         assert_eq!(r.handle(Request::get("/pub")).status, 200);
     }
 
     #[test]
+    fn hierarchical_tags() {
+        assert!(tag_matches("calendar", "calendar/apis"));
+        assert!(tag_matches("calendar/apis", "calendar/apis"));
+        assert!(tag_matches("*/apis", "food/apis"));
+        assert!(tag_matches("*", "anything/at/all"));
+        assert!(!tag_matches("calendar/apis", "calendar"));
+        assert!(!tag_matches("calendar/apis", "calendar/public"));
+        assert!(!tag_matches("cal", "calendar/apis"), "whole segments only");
+
+        // one server runs the calendar pages, not its api
+        let cal = Router::new()
+            .get("/calendar", ok("page"))
+            .tag("calendar/authed")
+            .get("/calendar/api", ok("api"))
+            .tag("calendar/apis")
+            .get("/other", ok("o"));
+        let mut r = cal.clone().scoped("app1");
+        assert_eq!(
+            r.describe()
+                .iter()
+                .map(|d| d.2.clone().unwrap())
+                .collect::<Vec<_>>(),
+            ["app1/calendar/authed", "app1/calendar/apis", "app1"]
+        );
+        r.policy.all_tags = false;
+        r.policy.tags = vec!["app1/calendar/authed".into()];
+        assert_eq!(r.handle(Request::get("/calendar")).status, 200);
+        assert_eq!(r.handle(Request::get("/calendar/api")).status, 404);
+        // `tagged` only fills routes without a tag; `tag` overrides
+        let t = Router::new()
+            .get("/a", ok("a"))
+            .get("/b", ok("b"))
+            .tag("x")
+            .tagged("y");
+        assert_eq!(
+            t.describe()
+                .iter()
+                .map(|d| d.2.clone().unwrap())
+                .collect::<Vec<_>>(),
+            ["y", "x"]
+        );
+    }
+
+    #[test]
+    fn most_specific_access_rule_wins() {
+        let mut r = Router::new()
+            .get("/a", ok("a"))
+            .tag("calendar/apis")
+            .get("/b", ok("b"))
+            .tag("food/apis")
+            .get("/c", ok("c"))
+            .tag("calendar/public");
+        r.policy
+            .allow("*/apis", NetworkRule::parse("10.0.0.0/8").unwrap());
+        r.policy.allow(
+            "calendar/apis",
+            NetworkRule::parse("192.168.0.0/16").unwrap(),
+        );
+        let from = |ip: &str, path: &str| {
+            r.handle(Request::get(path).with_peer(format!("{ip}:1").parse().unwrap()))
+                .status
+        };
+        assert_eq!(
+            from("10.1.1.1", "/b"),
+            200,
+            "wildcard rule covers food/apis"
+        );
+        assert_eq!(from("8.8.8.8", "/b"), 403);
+        assert_eq!(
+            from("192.168.1.1", "/a"),
+            200,
+            "the specific rule replaces the wildcard for calendar/apis"
+        );
+        assert_eq!(from("10.1.1.1", "/a"), 403);
+        assert_eq!(from("8.8.8.8", "/c"), 200, "no matching rule: open");
+    }
+
+    #[test]
     fn access_rules() {
         let mut r = Router::new().get("/admin", ok("a")).tagged("admin");
-        r.policy.allow("admin", NetworkRule::parse("10.1.0.0/16").unwrap());
+        r.policy
+            .allow("admin", NetworkRule::parse("10.1.0.0/16").unwrap());
         let inside = Request::get("/admin").with_peer("10.1.2.3:5555".parse().unwrap());
         let outside = Request::get("/admin").with_peer("8.8.8.8:5555".parse().unwrap());
         assert_eq!(r.handle(inside).status, 200);
@@ -321,8 +501,16 @@ mod tests {
         let r = Router::new()
             .get("/", ok("default"))
             .host("a.example.com", Router::new().get("/", ok("site a")));
-        assert_eq!(r.handle(Request::get("/").with_header("Host", "a.example.com:8080")).body_str(), "site a");
-        assert_eq!(r.handle(Request::get("/").with_header("Host", "other.com")).body_str(), "default");
+        assert_eq!(
+            r.handle(Request::get("/").with_header("Host", "a.example.com:8080"))
+                .body_str(),
+            "site a"
+        );
+        assert_eq!(
+            r.handle(Request::get("/").with_header("Host", "other.com"))
+                .body_str(),
+            "default"
+        );
     }
 
     #[test]

@@ -74,7 +74,9 @@ pub fn request(
         }
     }
     let mut body = Vec::new();
-    let chunked = hdrs.get("transfer-encoding").is_some_and(|t| t.to_ascii_lowercase().contains("chunked"));
+    let chunked = hdrs
+        .get("transfer-encoding")
+        .is_some_and(|t| t.to_ascii_lowercase().contains("chunked"));
     if method == "HEAD" || status == 204 || status == 304 {
         // no body
     } else if chunked {
@@ -87,7 +89,10 @@ pub fn request(
                 break;
             }
             if body.len() + n > MAX_RESPONSE {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "response too large"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "response too large",
+                ));
             }
             let start = body.len();
             body.resize(start + n, 0);
@@ -95,14 +100,24 @@ pub fn request(
             line.clear();
             r.read_line(&mut line)?; // CRLF
         }
-    } else if let Some(n) = hdrs.get("content-length").and_then(|v| v.parse::<usize>().ok()) {
+    } else if let Some(n) = hdrs
+        .get("content-length")
+        .and_then(|v| v.parse::<usize>().ok())
+    {
         if n > MAX_RESPONSE {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "response too large"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "response too large",
+            ));
         }
         body.resize(n, 0);
         r.read_exact(&mut body)?;
     } else {
         r.take(MAX_RESPONSE as u64).read_to_end(&mut body)?;
     }
-    Ok(ClientResponse { status, headers: hdrs, body })
+    Ok(ClientResponse {
+        status,
+        headers: hdrs,
+        body,
+    })
 }

@@ -68,12 +68,23 @@ pub(crate) struct Conn {
 }
 
 /// Read one line (without the line ending). `None` on a clean EOF before any byte.
-pub(crate) fn read_line(r: &mut impl BufRead, max: usize, deadline: Instant) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn read_line(
+    r: &mut impl BufRead,
+    max: usize,
+    deadline: Instant,
+) -> io::Result<Option<Vec<u8>>> {
     let mut line = Vec::new();
     loop {
         let buf = match r.fill_buf() {
             Ok(b) => b,
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted) => {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
                 if Instant::now() > deadline {
                     return Err(io::Error::new(io::ErrorKind::TimedOut, "request timed out"));
                 }
@@ -82,7 +93,11 @@ pub(crate) fn read_line(r: &mut impl BufRead, max: usize, deadline: Instant) -> 
             Err(e) => return Err(e),
         };
         if buf.is_empty() {
-            return if line.is_empty() { Ok(None) } else { Err(io::ErrorKind::UnexpectedEof.into()) };
+            return if line.is_empty() {
+                Ok(None)
+            } else {
+                Err(io::ErrorKind::UnexpectedEof.into())
+            };
         }
         match buf.iter().position(|b| *b == b'\n') {
             Some(i) => {
@@ -109,14 +124,25 @@ pub(crate) fn read_line(r: &mut impl BufRead, max: usize, deadline: Instant) -> 
 }
 
 /// Read exactly `n` bytes, tolerating read timeouts until `deadline`.
-pub(crate) fn read_exact_deadline(r: &mut impl Read, n: usize, deadline: Instant) -> io::Result<Vec<u8>> {
+pub(crate) fn read_exact_deadline(
+    r: &mut impl Read,
+    n: usize,
+    deadline: Instant,
+) -> io::Result<Vec<u8>> {
     let mut out = vec![0u8; n];
     let mut got = 0;
     while got < n {
         match r.read(&mut out[got..]) {
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
             Ok(k) => got += k,
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted) => {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
                 if Instant::now() > deadline {
                     return Err(io::Error::new(io::ErrorKind::TimedOut, "request timed out"));
                 }
@@ -134,7 +160,14 @@ pub(crate) fn wait_for_data(conn: &mut Conn, idle: Duration) -> bool {
     loop {
         match conn.reader.fill_buf() {
             Ok(b) => return !b.is_empty(),
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted) => {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
                 if conn.shutdown.is_triggered() || Instant::now() > until {
                     return false;
                 }
@@ -174,7 +207,11 @@ pub struct Server {
 
 impl Server {
     pub fn new(router: Router) -> Self {
-        Server { router: Arc::new(router), limits: Limits::default(), acceptors: HashMap::new() }
+        Server {
+            router: Arc::new(router),
+            limits: Limits::default(),
+            acceptors: HashMap::new(),
+        }
     }
 
     pub fn limits(mut self, l: Limits) -> Self {
@@ -189,64 +226,85 @@ impl Server {
     }
 
     /// Bind `addr` (e.g. `0.0.0.0:80`, or port `0` for an ephemeral one) and serve `protocol`.
-    pub fn listen(&self, protocol: Protocol, addr: &str, shutdown: &Shutdown) -> io::Result<Listener> {
+    pub fn listen(
+        &self,
+        protocol: Protocol,
+        addr: &str,
+        shutdown: &Shutdown,
+    ) -> io::Result<Listener> {
         let listener = TcpListener::bind(addr)?;
         listener.set_nonblocking(true)?;
         let local = listener.local_addr()?;
         let router = self.router.clone();
         let limits = self.limits.clone();
-        let acceptor = self.acceptors.get(&protocol).cloned().unwrap_or_else(|| Arc::new(PlainAcceptor));
+        let acceptor = self
+            .acceptors
+            .get(&protocol)
+            .cloned()
+            .unwrap_or_else(|| Arc::new(PlainAcceptor));
         let shutdown = shutdown.clone();
         let active = Arc::new(AtomicUsize::new(0));
-        let handle = std::thread::Builder::new().name(format!("{}-accept-{}", protocol.name(), local.port())).spawn(move || {
-            while !shutdown.is_triggered() {
-                match listener.accept() {
-                    Ok((stream, peer)) => {
-                        if active.load(Ordering::SeqCst) >= limits.max_connections {
-                            drop(stream); // shed load
-                            continue;
-                        }
-                        let _ = stream.set_nonblocking(false);
-                        let _ = stream.set_nodelay(true);
-                        let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-                        let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-                        let (router, limits, shutdown, acceptor) =
-                            (router.clone(), limits.clone(), shutdown.clone(), acceptor.clone());
-                        active.fetch_add(1, Ordering::SeqCst);
-                        let guard = ActiveGuard(active.clone());
-                        let _ = std::thread::Builder::new().name(format!("{}-conn", protocol.name())).spawn(move || {
-                            let _guard = guard; // decrements on exit, or if the thread never started
-                            if let Ok(s) = acceptor.accept(stream) {
-                                let mut conn = Conn {
-                                    reader: BufReader::new(s),
-                                    peer: Some(peer),
-                                    local_port: local.port(),
-                                    router,
-                                    limits,
-                                    shutdown,
-                                };
-                                match protocol {
-                                    Protocol::Http => crate::http::serve(&mut conn),
-                                    Protocol::Gopher => crate::gopher::serve(&mut conn),
-                                    Protocol::Gemini => crate::gemini::serve(&mut conn),
-                                }
+        let handle = std::thread::Builder::new()
+            .name(format!("{}-accept-{}", protocol.name(), local.port()))
+            .spawn(move || {
+                while !shutdown.is_triggered() {
+                    match listener.accept() {
+                        Ok((stream, peer)) => {
+                            if active.load(Ordering::SeqCst) >= limits.max_connections {
+                                drop(stream); // shed load
+                                continue;
                             }
-                        });
-                    }
-                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                        shutdown.sleep(Duration::from_millis(10));
-                    }
-                    Err(_) => {
-                        shutdown.sleep(Duration::from_millis(50));
+                            let _ = stream.set_nonblocking(false);
+                            let _ = stream.set_nodelay(true);
+                            let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                            let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+                            let (router, limits, shutdown, acceptor) = (
+                                router.clone(),
+                                limits.clone(),
+                                shutdown.clone(),
+                                acceptor.clone(),
+                            );
+                            active.fetch_add(1, Ordering::SeqCst);
+                            let guard = ActiveGuard(active.clone());
+                            let _ = std::thread::Builder::new()
+                                .name(format!("{}-conn", protocol.name()))
+                                .spawn(move || {
+                                    let _guard = guard; // decrements on exit, or if the thread never started
+                                    if let Ok(s) = acceptor.accept(stream) {
+                                        let mut conn = Conn {
+                                            reader: BufReader::new(s),
+                                            peer: Some(peer),
+                                            local_port: local.port(),
+                                            router,
+                                            limits,
+                                            shutdown,
+                                        };
+                                        match protocol {
+                                            Protocol::Http => crate::http::serve(&mut conn),
+                                            Protocol::Gopher => crate::gopher::serve(&mut conn),
+                                            Protocol::Gemini => crate::gemini::serve(&mut conn),
+                                        }
+                                    }
+                                });
+                        }
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                            shutdown.sleep(Duration::from_millis(10));
+                        }
+                        Err(_) => {
+                            shutdown.sleep(Duration::from_millis(50));
+                        }
                     }
                 }
-            }
-            // drain in-flight connections briefly
-            let until = Instant::now() + Duration::from_secs(3);
-            while active.load(Ordering::SeqCst) > 0 && Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        })?;
-        Ok(Listener { protocol, addr: local, handle })
+                // drain in-flight connections briefly
+                let until = Instant::now() + Duration::from_secs(3);
+                while active.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            })?;
+        Ok(Listener {
+            protocol,
+            addr: local,
+            handle,
+        })
     }
 }

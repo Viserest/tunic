@@ -39,13 +39,28 @@ impl MimeType {
     pub const OCTET_STREAM: MimeType = MimeType("application/octet-stream");
 
     pub fn from_ext(name: &str) -> MimeType {
-        let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-        TABLE.iter().find(|(e, _)| *e == ext).map(|(_, m)| MimeType(m)).unwrap_or(MimeType::OCTET_STREAM)
+        let ext = name
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        TABLE
+            .iter()
+            .find(|(e, _)| *e == ext)
+            .map(|(_, m)| MimeType(m))
+            .unwrap_or(MimeType::OCTET_STREAM)
     }
 
     pub fn from_mime(m: &str) -> Option<MimeType> {
-        let base = m.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
-        TABLE.iter().find(|(_, t)| *t == base).map(|(_, t)| MimeType(t))
+        let base = m
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        TABLE
+            .iter()
+            .find(|(_, t)| *t == base)
+            .map(|(_, t)| MimeType(t))
     }
 
     pub fn is_media(&self) -> bool {
@@ -56,17 +71,34 @@ impl MimeType {
 /// Types the browser may render inline from our origin. Everything else (html, svg, xml,
 /// javascript, ...) is served as a download so an uploaded file can never run as a page.
 pub fn safe_to_inline(mime: &str) -> bool {
-    matches!(mime, "text/plain" | "application/pdf" | "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "image/avif" | "image/bmp")
-        || mime.starts_with("audio/")
+    matches!(
+        mime,
+        "text/plain"
+            | "application/pdf"
+            | "image/jpeg"
+            | "image/png"
+            | "image/gif"
+            | "image/webp"
+            | "image/avif"
+            | "image/bmp"
+    ) || mime.starts_with("audio/")
         || mime.starts_with("video/")
 }
 
 /// Strip any path, control characters and quotes; limit the length. Never returns an empty name.
 pub fn sanitize_filename(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or("");
-    let cleaned: String = base.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '<' | '>' | ':' | '|' | '?' | '*')).take(200).collect();
+    let cleaned: String = base
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '"' | '<' | '>' | ':' | '|' | '?' | '*'))
+        .take(200)
+        .collect();
     let cleaned = cleaned.trim().trim_start_matches('.').to_string();
-    if cleaned.is_empty() { "file".into() } else { cleaned }
+    if cleaned.is_empty() {
+        "file".into()
+    } else {
+        cleaned
+    }
 }
 
 #[cfg(test)]
@@ -77,9 +109,16 @@ mod tests {
     fn types() {
         assert_eq!(MimeType::from_ext("a.PNG").0, "image/png");
         assert_eq!(MimeType::from_ext("noext"), MimeType::OCTET_STREAM);
-        assert_eq!(MimeType::from_mime("text/html; charset=utf-8").unwrap().0, "text/html");
+        assert_eq!(
+            MimeType::from_mime("text/html; charset=utf-8").unwrap().0,
+            "text/html"
+        );
         assert!(MimeType::from_ext("song.flac").is_media());
-        assert!(safe_to_inline("image/png") && !safe_to_inline("text/html") && !safe_to_inline("image/svg+xml"));
+        assert!(
+            safe_to_inline("image/png")
+                && !safe_to_inline("text/html")
+                && !safe_to_inline("image/svg+xml")
+        );
     }
 
     #[test]

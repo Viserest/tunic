@@ -18,10 +18,28 @@ pub struct GopherItem {
 
 impl GopherItem {
     pub fn info(text: impl Into<String>) -> Self {
-        GopherItem { kind: 'i', display: text.into(), selector: String::new(), host: "error.host".into(), port: 1 }
+        GopherItem {
+            kind: 'i',
+            display: text.into(),
+            selector: String::new(),
+            host: "error.host".into(),
+            port: 1,
+        }
     }
-    pub fn link(kind: char, display: impl Into<String>, selector: impl Into<String>, host: &str, port: u16) -> Self {
-        GopherItem { kind, display: display.into(), selector: selector.into(), host: host.into(), port }
+    pub fn link(
+        kind: char,
+        display: impl Into<String>,
+        selector: impl Into<String>,
+        host: &str,
+        port: u16,
+    ) -> Self {
+        GopherItem {
+            kind,
+            display: display.into(),
+            selector: selector.into(),
+            host: host.into(),
+            port,
+        }
     }
 }
 
@@ -30,7 +48,14 @@ pub fn menu(items: &[GopherItem]) -> Response {
     let mut s = String::new();
     for i in items {
         let clean = |t: &str| t.replace(['\t', '\r', '\n'], " ");
-        s.push_str(&format!("{}{}\t{}\t{}\t{}\r\n", i.kind, clean(&i.display), clean(&i.selector), i.host, i.port));
+        s.push_str(&format!(
+            "{}{}\t{}\t{}\t{}\r\n",
+            i.kind,
+            clean(&i.display),
+            clean(&i.selector),
+            i.host,
+            i.port
+        ));
     }
     Response::bytes(CT_GOPHER_MENU, s.into_bytes())
 }
@@ -40,14 +65,20 @@ pub(crate) fn serve(conn: &mut Conn) {
         return;
     }
     let deadline = Instant::now() + conn.limits.request_timeout;
-    let Ok(Some(line)) = read_line(&mut conn.reader, 1024, deadline) else { return };
+    let Ok(Some(line)) = read_line(&mut conn.reader, 1024, deadline) else {
+        return;
+    };
     let line = String::from_utf8_lossy(&line).into_owned();
     let (selector, search) = match line.split_once('\t') {
         Some((s, q)) => (s.to_string(), Some(q.to_string())),
         None => (line, None),
     };
     let selector = selector.trim().to_string();
-    let path = if selector.starts_with('/') { selector.clone() } else { format!("/{selector}") };
+    let path = if selector.starts_with('/') {
+        selector.clone()
+    } else {
+        format!("/{selector}")
+    };
 
     let mut req = Request::new(Method::Get, &path);
     // The selector is taken literally (no percent-decoding, no query string)
@@ -111,15 +142,24 @@ mod tests {
 
     #[test]
     fn menu_format() {
-        let r = menu(&[GopherItem::info("Welcome"), GopherItem::link('1', "Docs", "/docs", "localhost", 70)]);
-        assert_eq!(r.body_str(), "iWelcome\t\terror.host\t1\r\n1Docs\t/docs\tlocalhost\t70\r\n");
+        let r = menu(&[
+            GopherItem::info("Welcome"),
+            GopherItem::link('1', "Docs", "/docs", "localhost", 70),
+        ]);
+        assert_eq!(
+            r.body_str(),
+            "iWelcome\t\terror.host\t1\r\n1Docs\t/docs\tlocalhost\t70\r\n"
+        );
         assert!(encode(&r).ends_with(b".\r\n"));
     }
 
     #[test]
     fn text_is_dot_stuffed() {
         let r = Response::text("a\n.hidden\nb");
-        assert_eq!(String::from_utf8(encode(&r)).unwrap(), "a\r\n..hidden\r\nb\r\n.\r\n");
+        assert_eq!(
+            String::from_utf8(encode(&r)).unwrap(),
+            "a\r\n..hidden\r\nb\r\n.\r\n"
+        );
     }
 
     #[test]
