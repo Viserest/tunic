@@ -9,10 +9,14 @@ Tunic                   Monorepo Root
   Crates                .
     Core                Core tunic library
       Tunic             External Rust projects use this crate.
+                          Path: ./crates/tunic
       Utils             .
+                          Path: ./crates/core/utils
       Element           UI Elements are built as this then rendered for any type.
+                          Path: ./crates/core/element
                           Types: Linux, Windows, MacOS, iOS, Android, HTML Web, CRE Web.
       Router            UI Routers are built as this then sent/rendered for any protocol/device.
+                          Path: ./crates/core/router
                           Code Interface:
                           - Feature
                           - Implementation:
@@ -24,6 +28,7 @@ Tunic                   Monorepo Root
                           - Nodes may not have all routes enabled, so Crate/Core/Node allows a request 
                             to still be handled but tunneled to a node which can handle it.
       Database          Storage of tables, lists, or files.
+                          Path: ./crates/core/database
                           Code Interface:
                           - Feature
                           - Implementation:
@@ -48,6 +53,7 @@ Tunic                   Monorepo Root
                             - Remote:   Currently this scope/table is at a certain node/group of nodes, so request it from there using Crate/Core/Node.
                                           Not found remotely so lookup ends.
       Node              Peer to peer communications. (Previously crates/p2p and now uses https://github.com/Viserest/libnoders)
+                          Path: ./crates/core/node
                           Idea: All traffic sent between daemons will always go through this. LibNodeRs will provide the connection, this crate will create the identity  and payload type. One payload will be used for this entire project, so use a very large enum.
                           Code Interface:
                           - Feature
@@ -63,6 +69,7 @@ Tunic                   Monorepo Root
     Premade             Premade applications
       Office-Suite      Office products which are also used personally or for education.
         User            User accounts.
+                          Path: ./crates/premade/user
                           Code Interface:
                           - Feature
                           - Implementation
@@ -72,6 +79,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud on user and session tables.
                           - UI Dashboard for Apps' Users, Apps' Users' Information. View/update user information.
         Contacts        User's contacts.
+                          Path: ./crates/premade/user
                           Idea: Keep track of user's contact's information.
                           Information:
                           - Name:     First, Middle, Last
@@ -87,6 +95,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud on contacts table.
                           - UI Dashboard for Apps' Users' Contacts. View/update user's contact information. Direct link from Crates/Premade/User.
         A/V Calls       Audio and Video calls. Also screensharing.
+                          Path: ./crates/premade/user
                           Idea: Does an initialize request for what protocol to call over. Allows either direct peer-to-peer or across a client-server-client.
                           Code Interface:
                           - Feature
@@ -97,6 +106,7 @@ Tunic                   Monorepo Root
                             - Implements group calls.
                           - UI Dashboard for Apps' Users' Calling. Direct link from Crates/Premade/Contacts.
         Messages        Remake of Microsoft Teams, Google Chat.
+                          Path: ./crates/premade/user
                           Idea: Does an initialize request for what protocol to send over. Allows either direct peer-to-peer or across a client-server-client. Includes presence status.
                           Code Interface:
                           - Feature
@@ -108,6 +118,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud on message tables.
                           - UI Dashboard for Apps' Users' Messaging. Direct link from Crates/Premade/Contacts.
         Email           Remake of Microsoft Outlook, Google Gmail.
+                          Path: ./crates/premade/user
                           Idea: Better email threads. Different internal structure but can send over old SMTP and IMAP/POP3.
                           Current Email Concepts:
                             Email Contacts:
@@ -134,6 +145,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud on email tables.
                           - UI Dashboard for Apps' Users' Emails. View/Update user's emails. Direct link from Crates/Premade/User.
         Wallet          Remake of Google Wallet, Venmo, Cashapp, Paypal.
+                          Path: ./crates/premade/user
                           Idea: Digital wallets for transfering money from wallet to wallet. Used in Crates/Premade/Business/Store.
                           Code Interface:
                           - Feature
@@ -142,6 +154,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud on financial tables.
                           - UI Dashboard for Apps' Users' Wallets. View/Update user's wallet information. Direct link from Crates/Premade/User.
         Calendar        Remake of Apple Calendar, Google Calendar.
+                          Path: ./crates/premade/user
                           Code Interface:
                           - Feature
                           - Implementation
@@ -150,6 +163,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud on email tables.
                           - UI Dashboard for Apps' Users' Calendar/Events. Direct link from Crates/Premade/User.
         Drive           Remake of Microsoft OneDrive, Google Drive, Syncthing.
+                          Path: ./crates/premade/storage
                           Idea: Online storage but also synchronizing to local computer. File converter.
                           Storage On Filesystem: "<data-dir>/<id>"
                           Storage Tree: 
@@ -165,6 +179,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud from directory/file/revision tables.
                           - UI Dashboard for Apps' Users' Directories/Files. Direct link from Crates/Premade/User.
         Documents       Remake of Microsoft Word, Google Docs, LibreOffice Writer, Artcraft Wordcraft.
+                          Path: ./crates/premade/storage
                           Idea: Rich text document UI. Save to filesystem or Crates/Premade/Drive.
                           Also: I dont really want this to be remade. If any of the mentioned programs can be inserted here that would be best. Artcraft uses Rust and EGUI but it would need an integration to save to Crates/Premade/Drive.
                           Code Interface:
@@ -177,6 +192,7 @@ Tunic                   Monorepo Root
         Illistrator     Remake of Microsoft Drawing, Google Drawing, LibreOffice Illistrator.
                           *Docs of Crates/Premade/Documents
         Social-Media    Remake of any social media platform.
+                          Path: ./crates/premade/user
                           Idea: Basically a way to publish files inside of Drive.
                           Platforms:
                           - Twitter/Mastodon/Matrix/Bluesky:  text block content.          Markdown files (Text, links).
@@ -196,6 +212,7 @@ Tunic                   Monorepo Root
                             - For you page algorithms.
                           - UI Dashboard for Apps' users' posts (viewing your feed, searching, publishing).
         Media           Remake of Youtube(Viewing), Jellyfin.
+                          Path: ./crates/premade/storage
                           Idea: A library is a Crates/Premade/Drive directory
                           Library Kind:
                           - Movie (Form: "/<name>")
@@ -209,6 +226,7 @@ Tunic                   Monorepo Root
                           - Implementation
                           - UI Dashboard
         Maps            Remake of Google Maps, Waze, OpenStreetMap, ATAK.
+                          Path: ./crates/premade/user
                           Idea: Combine ATAK and Waze ideas using OpenStreetMap data.
                           Code Interface:
                           - Feature
@@ -216,13 +234,16 @@ Tunic                   Monorepo Root
                           - UI Dashboard
       Health            .
         Daily Habits    .
+                          Path: ./crates/premade/health
         Food            Remake of Stupid Simple Macro Tracker, MyFitnessPal.
+                          Path: ./crates/premade/health
                           Idea: 
                           Code Interface:
                           - Feature
                           - Implementation
                           - UI Dashboard
         Workout         Remake of Strava, Lyfta, Strong Workout Tracker Gym Log, OpenGym.
+                          Path: ./crates/premade/health
                           Idea: 
                           Code Interface:
                           - Feature
@@ -230,12 +251,14 @@ Tunic                   Monorepo Root
                           - UI Dashboard
       Education         .
         HPC             High performance computing. 
+                          Path: ./crates/premade/education
                           Idea: 
                           Code Interface:
                           - Feature
                           - Implementation
                           - UI Dashboard
         Games           Games to play.
+                          Path: ./crates/premade/health
                           Idea: Normal games built within this, Something to please the mind.
                           Games:
                           - Chess
@@ -251,6 +274,7 @@ Tunic                   Monorepo Root
                           - Implementation
                           - UI Dashboard
         Intelligence    Natural language processor, Calculator, Game AI
+                          Path: ./crates/premade/health
                           Idea: 
                           Natural language processor:
                           - English only.
@@ -270,12 +294,14 @@ Tunic                   Monorepo Root
                           - UI Dashboard
       Business          .
         Hiring          Online or in-person applications. Manage applicants.
+                          Path: ./crates/premade/business
                           Idea: Online application webpage, In-Person paper application inputted into this, Applicant to Hired flow.
                           Code Interface:
                           - Feature
                           - Implementation
                           - UI Dashboard
         Store           Online or cash register store. Manage products, product categories, inventory.
+                          Path: ./crates/premade/business
                           Idea: Online store webpage, Cash register webpage, Analytics dashboard.
                           Code Interface:
                           - Feature
@@ -284,6 +310,7 @@ Tunic                   Monorepo Root
     Third-Party         Recreations of external daemon processes
                           Idea: Using any protocol and also possibly through the node tunnel, these protocols are able to run. Running these daemons in this container daemon allows a ui dashboard for viewing/updating config, or viewing analytics.
       Proxmox/Docker    Basically a remake of Proxmox. Server-virtualization platform.
+                          Path: ./crates/third-party/containers
                           Proxmox features described by ChatGPT:
                           """
                           Main features include:
@@ -318,6 +345,7 @@ Tunic                   Monorepo Root
                           - Implementation
                           - UI Dashboard
       VNC/noVNC         View a linux desktop using VNC or noVNC through browser. Abstraction on top of VNC and noVNC.
+                          Path: ./crates/third-party/vnc
                           Environment:
                           - If the node has a desktop package, you can connect to the node's desktop.
                           - If the node has a desktop package, startup a docker container which has a desktop package.
@@ -326,6 +354,7 @@ Tunic                   Monorepo Root
                           - Feature
                           - UI Dashboard to view status and manage config.
       SSH               Run commands on a remote computer. Abstraction on top of OpenSSH.
+                          Path: ./crates/third-party/ssh
                           Environment:
                           - If the node has ssh, you can connect to the node's ssh.
                           - If the node doesnt have ssh, startup a docker container which you can ssh into.
@@ -334,6 +363,7 @@ Tunic                   Monorepo Root
                           - Feature
                           - UI Dashboard to view status and manage config.
       VPN               Abstraction on top of Wireguard.
+                          Path: ./crates/third-party/vpn
                           Idea: Wireguard is part of the linux kernel so continue using that. 
                           Code Interface:
                           - Feature
@@ -363,6 +393,7 @@ Tunic                   Monorepo Root
                             - Bytes sent and received
                             - Current endpoint
       Git-Server        Abstraction on top of Git.
+                          Path: ./crates/third-party/git
                           Idea: Git already handles everything perfectly (maybe except large files or binary files).
                           Code Interface: 
                           - Feature
@@ -401,29 +432,35 @@ Tunic                   Monorepo Root
                             - Backup status and last successful backup
       P2P               .
         Tor-Node        Runs the tor node with a dashboard for config.
+                          Path: ./crates/third-party/tor-node
                           Code Interface:
                           - Feature
                           - UI Dashboard to view status and manage config.
         I2P-Router      Runs the i2p router with a dashboard for config.
+                          Path: ./crates/third-party/i2p-router
                           Code Interface:
                           - Feature
                           - UI Dashboard to view status and manage config.
       Jellyfin          Abstraction on top of Crates/Premade/Media.
+                          Path: ./crates/third-party/jellyfin
                           Idea: Crates/Premade/Media already provides a ui, so this will provide a compatible jellyfin protocol implementation.
                           Code Interface:
                           - Feature
                           - UI Dashboard to view status and manage config.
       XMPP              Abstraction on top of Crates/Premade/Message.
+                          Path: ./crates/third-party/xmpp
                           Idea: Crates/Premade/Message already provides a ui, so this will provide a compatible XMPP protocol implementation.
                           Code Interface:
                           - Feature
                           - UI Dashboard to view status and manage config.
       Signal            Abstraction on top of Crates/Premade/Message.
+                          Path: ./crates/third-party/signal
                           Idea: Crates/Premade/Message already provides a ui, so this will provide a compatible Signal protocol implementation.
                           Code Interface:
                           - Feature
                           - UI Dashboard to view status and manage config.
       Simplex           Abstraction on top of Crates/Premade/Message.
+                          Path: ./crates/third-party/simplex
                           Idea: Crates/Premade/Message already provides a ui, so this will provide a compatible Simplex protocol implementation.
                           Code Interface:
                           - Feature
@@ -431,6 +468,62 @@ Tunic                   Monorepo Root
 
 [1] "CRE Web": My web browser project hosted at https://github.com/Viserest/brewster.git
 [2] "LibNodeRs": My peer-to-peer library hosted at https://github.com/Viserest/libnoders.git
+```
+
+## Reiteration of the project tree
+
+```text
+1. All crates publish an UI.
+2. All crates publish an API.
+3. The highest level of each branch in the tree is a crate.
+
+crates/
+  tunic/
+  proc-macros/
+  core/
+    utils/
+    element/
+    router/
+    database/
+    node/
+  premade/
+    user/
+      user/
+      contacts/
+      calling/
+      messaging/
+      email/
+      calendar/
+      social-media/
+      wallet/
+      maps/
+    storage/
+      drive/
+      docs/
+      media/
+    health/
+      habits/
+      food/
+      workout/
+    education/
+      hpc/
+      games/
+      intelligence/
+    business/
+      hiring/
+      store/
+  third-party/
+    containers/
+    vnc/
+    ssh/
+    vpn/
+    git/
+    tor-node/
+    i2p-router/
+    jellyfin/
+    xmpp/
+    signal/
+    simplex/
 ```
 
 ## Code Interface

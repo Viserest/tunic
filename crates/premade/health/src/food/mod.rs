@@ -9,9 +9,9 @@
 //! * `GET /food/summary?day=YYYY-MM-DD` totals for a day (UTC)
 
 use database::{Database, DbError, Record, Table, Uuid, Value};
-use element::{Page, heading, table, text};
+use element::{heading, table, text, Page};
 use router::{Request, Response, Router};
-use user::{Owned, Users, owned_crud};
+use user::{owned_crud, Owned, Users};
 use utils::{date_to_unix, json_obj, parse_date, unix_now, unix_to_date};
 
 /// Nutrition of one serving. Names can distinguish cooked from uncooked ("Rice, cooked").
@@ -397,10 +397,9 @@ mod tests {
             400
         );
         assert_eq!(r.handle(Request::get("/food/summary")).status, 401);
-        assert!(
-            r.handle(Request::get("/food/summary?day=2023-11-14").with_header("cookie", &cookie))
-                .body_str()
-                .contains("Calories")
-        );
+        assert!(r
+            .handle(Request::get("/food/summary?day=2023-11-14").with_header("cookie", &cookie))
+            .body_str()
+            .contains("Calories"));
     }
 }
