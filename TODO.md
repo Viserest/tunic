@@ -1,5 +1,5 @@
 
-# Stuff
+# TODO
 
 ```
 Tunic                   Monorepo Root
@@ -10,7 +10,6 @@ Tunic                   Monorepo Root
     Core                Core tunic library
       Tunic             External Rust projects use this crate.
       Utils             .
-      Proc-Macros       Record derive for Crates/Core/Database
       Element           UI Elements are built as this then rendered for any type.
                           Types: Linux, Windows, MacOS, iOS, Android, HTML Web, CRE Web.
       Router            UI Routers are built as this then sent/rendered for any protocol/device.
@@ -48,9 +47,9 @@ Tunic                   Monorepo Root
                                           No internal database or it doesnt have it:
                             - Remote:   Currently this scope/table is at a certain node/group of nodes, so request it from there using Crate/Core/Node.
                                           Not found remotely so lookup ends.
-      Node              Peer to peer communications. (Previously crates/p2p)
-                          Idea: All traffic sent between daemons will always go through this.
-                          Core Interface:
+      Node              Peer to peer communications. (Previously crates/p2p and now uses https://github.com/Viserest/libnoders)
+                          Idea: All traffic sent between daemons will always go through this. LibNodeRs will provide the connection, this crate will create the identity  and payload type. One payload will be used for this entire project, so use a very large enum.
+                          Code Interface:
                           - Feature
                           - Implementation
                             - Open port for send/receive traffic.
@@ -143,7 +142,7 @@ Tunic                   Monorepo Root
                             - Router for lcrud on financial tables.
                           - UI Dashboard for Apps' Users' Wallets. View/Update user's wallet information. Direct link from Crates/Premade/User.
         Calendar        Remake of Apple Calendar, Google Calendar.
-                          Core Interface:
+                          Code Interface:
                           - Feature
                           - Implementation
                             - Add events and include place and time.
@@ -157,7 +156,7 @@ Tunic                   Monorepo Root
                           - Directories
                           - Files
                           - Revisions
-                          Core Interface:
+                          Code Interface:
                           - Feature
                           - Implementation
                             - Storage on filesystem at "<data-dir>/<id>". 
@@ -219,11 +218,23 @@ Tunic                   Monorepo Root
         Daily Habits    .
         Food            Remake of Stupid Simple Macro Tracker, MyFitnessPal.
                           Idea: 
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
         Workout         Remake of Strava, Lyfta, Strong Workout Tracker Gym Log, OpenGym.
                           Idea: 
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
       Education         .
         HPC             High performance computing. 
                           Idea: 
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
         Games           Games to play.
                           Idea: Normal games built within this, Something to please the mind.
                           Games:
@@ -235,6 +246,10 @@ Tunic                   Monorepo Root
                             - Harder: Count of each grey, yellow, green but not on the letter.
                           - Solitaire
                           - Hexagon tiles, Whoever gets the most tiles, Played like Risk.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
         Intelligence    Natural language processor, Calculator, Game AI
                           Idea: 
                           Natural language processor:
@@ -249,11 +264,23 @@ Tunic                   Monorepo Root
                           - Calculus (Limits, Differentation, Integral)
                           - Series
                           Game AI: Played on Crates/Core/Education/Games but the intelligence lives here.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
       Business          .
         Hiring          Online or in-person applications. Manage applicants.
                           Idea: Online application webpage, In-Person paper application inputted into this, Applicant to Hired flow.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
         Store           Online or cash register store. Manage products, product categories, inventory.
                           Idea: Online store webpage, Cash register webpage, Analytics dashboard.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
     Third-Party         Recreations of external daemon processes
                           Idea: Using any protocol and also possibly through the node tunnel, these protocols are able to run. Running these daemons in this container daemon allows a ui dashboard for viewing/updating config, or viewing analytics.
       Proxmox/Docker    Basically a remake of Proxmox. Server-virtualization platform.
@@ -286,30 +313,146 @@ Tunic                   Monorepo Root
                               - Manage users and permissions.
                               - Firewall rules.
                           - UI Dashboard for App's Docker management. Everything is configurable.
-      VNC/noVNC         View a linux desktop using VNC or noVNC through browser.
+                          Code Interface:
+                          - Feature
+                          - Implementation
+                          - UI Dashboard
+      VNC/noVNC         View a linux desktop using VNC or noVNC through browser. Abstraction on top of VNC and noVNC.
                           Environment:
                           - If the node has a desktop package, you can connect to the node's desktop.
                           - If the node has a desktop package, startup a docker container which has a desktop package.
                           - If the node doesnt have docker then it isnt possible on this node.
-      SSH               Run commands on a remote computer.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+      SSH               Run commands on a remote computer. Abstraction on top of OpenSSH.
                           Environment:
                           - If the node has ssh, you can connect to the node's ssh.
                           - If the node doesnt have ssh, startup a docker container which you can ssh into.
                           - If the node doesnt have docker then it isnt possible on this node.
-      VPN               .
-      Git-Server        .
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+      VPN               Abstraction on top of Wireguard.
+                          Idea: Wireguard is part of the linux kernel so continue using that. 
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+                          Config:
+                          - Interface
+                            - Interface name, such as wg0
+                            - VPN address(es) and subnet(s), such as 10.8.0.1/24—configured on the Linux interface
+                            - UDP listen port
+                            - Server private key—normally generated once and kept out of ordinary dashboard views
+                            - Optional firewall mark (FwMark)
+                          - Each peer/client
+                            - Display name or description—your app’s metadata; WireGuard doesn’t use it
+                            - Public key
+                            - Optional preshared key
+                            - VPN IP address or routed prefixes (AllowedIPs)
+                            - Endpoint address and port, when appropriate
+                            - Persistent keepalive interval
+                            - Enabled/disabled status; disabling could remove the peer from the live configuration while retaining its record
+                          - Separate network settings, if the server routes traffic
+                            - IP forwarding on/off
+                            - Firewall rules governing which peers or networks can communicate
+                            - NAT/masquerading rules, if clients need access to the internet through the server
+                            - Routes to networks reachable through the VPN
+                          - Useful read-only status
+                            - Latest handshake time
+                            - Bytes sent and received
+                            - Current endpoint
+      Git-Server        Abstraction on top of Git.
+                          Idea: Git already handles everything perfectly (maybe except large files or binary files).
+                          Code Interface: 
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+                          Config: 
+                          - Server
+                            - Server name and public hostname
+                            - Git access methods enabled: SSH, HTTPS, or both
+                            - SSH and HTTPS ports
+                            - Repository storage directory
+                            - Default repository visibility for new repos
+                            - Maximum repository size or push size
+                            - Backup schedule and retention
+                            - Allowed Git protocol features or server-side policies
+                          - Each repository
+                            - Name, description, and owner or organization
+                            - Visibility: private, internal, or public
+                            - Default branch
+                            - Users or teams with read, write, or admin access
+                            - Branch protection rules, such as requiring reviews or blocking force-pushes
+                            - Push restrictions, such as allowed file sizes or required commit-signing policies
+                            - Repository hooks or automation settings
+                            - Archive or deletion status
+                          - Users and authentication
+                            - User accounts and team memberships
+                            - SSH public keys
+                            - HTTPS access method, such as tokens or an external identity provider
+                            - Account status: active, suspended, or pending
+                            - Role or permission assignments
+                          - Status the dashboard could show
+                            - Git service health and version
+                            - Repository count and storage used
+                            - Per-repository size, last activity, and default branch
+                            - User and team counts
+                            - Recent clone, fetch, and push activity
+                            - Backup status and last successful backup
       P2P               .
-        Tor-Node        .
-        I2P-Router      .
-      Jellyfin          .
-      XMPP              .
-      Signal            .
-      Simplex           .
+        Tor-Node        Runs the tor node with a dashboard for config.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+        I2P-Router      Runs the i2p router with a dashboard for config.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+      Jellyfin          Abstraction on top of Crates/Premade/Media.
+                          Idea: Crates/Premade/Media already provides a ui, so this will provide a compatible jellyfin protocol implementation.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+      XMPP              Abstraction on top of Crates/Premade/Message.
+                          Idea: Crates/Premade/Message already provides a ui, so this will provide a compatible XMPP protocol implementation.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+      Signal            Abstraction on top of Crates/Premade/Message.
+                          Idea: Crates/Premade/Message already provides a ui, so this will provide a compatible Signal protocol implementation.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
+      Simplex           Abstraction on top of Crates/Premade/Message.
+                          Idea: Crates/Premade/Message already provides a ui, so this will provide a compatible Simplex protocol implementation.
+                          Code Interface:
+                          - Feature
+                          - UI Dashboard to view status and manage config.
 
-[1] "CRE Web": 
+[1] "CRE Web": My web browser project hosted at https://github.com/Viserest/brewster.git
+[2] "LibNodeRs": My peer-to-peer library hosted at https://github.com/Viserest/libnoders.git
 ```
 
-Deployments
+## Code Interface
+
+All code interfaces have feature and UI dashboard and some have implementations. 
+`FeatureTrait` will be interface for every single feature.
+If every single feature publishes the same function, it will be in this trait.
+
+Example:
+All code interfaces publish a router of pages of elements.
+
+## Multiple tunic apps running
+
+If you look inside of the code for the header "Library API Schema" it shows
+multiple tunic apps being created and nested at different scopes. This works by
+running ONE tunic app, then uses scopes to determine if the inner-apps should load,
+whos tables to view, etc.
+
+## Deployments
+
+### Concept
+
 ```
 Node 1
   Rust compiler
@@ -337,6 +480,8 @@ Node 5
   Tunic-Daemon
     Ssh
 ```
+
+### Script
 
 Each SSH session starts without waiting for the previous one to finish.
 The script then waits for all sessions and exits nonzero if any deployment fails. 
@@ -367,7 +512,13 @@ echo "Done."
 exit "$status"
 ```
 
-Structure/Enum Method
+## Library API Schema
+
+### Structure/Enum Method
+This one is nice when you have a list of config to handle and you want to see all the options. Like for the Features struct.
+
+Maybe make this a non-standard API but still possible this way.
+
 ```rust
 fn main() {
     App::new("")
@@ -400,7 +551,11 @@ fn main() {
 }
 ```
 
-Function Method
+### Function Method
+This one is very condensed comparitively. But when your enabling features through function calls, it removes the visual list of options. 
+
+This one should be the standard API.
+
 ```rust
 fn main() {
     App::new("")
