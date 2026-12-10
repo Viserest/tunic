@@ -1,13 +1,12 @@
 [package]
-name = "drive"
-description = "Files, storage permissions, sharing"
+name = "tunic-storage"
+description = "All storage crates"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-utils = { path = "../utils" }
-router = { path = "../router" }
-database = { path = "../database" }
-user = { path = "../user" }
-element = { path = "../element" }
+drive.workspace = true
+docs.workspace = true
+media.workspace = true
+router.workspace = true

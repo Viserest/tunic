@@ -1,6 +1,6 @@
 [package]
-name = "utils"
-description = "Dependency-free helpers shared by every tunic crate"
+name = "tunic-utils"
+description = "Dependency-free helpers: uuid, hashing, passwords, json/toml, config, context"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

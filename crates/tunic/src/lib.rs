@@ -2,50 +2,62 @@
 //!
 //! One executable, many optional parts, all of them nodes of a distributed mesh.
 //!
-//! * **Binary**: `apps/tunic` is `tunic::cli::main_with(tunic::App::new())`. Command line options,
-//!   `tunic.toml` and `TUNIC_*` environment variables decide which *features* run.
-//! * **Library**: build your own [`App`]: add routes, [`App::table`]s, [`Feature`]s, change which
-//!   built-in features are on, and scope where accounts and files live in the database.
+//! * **Binary**: `apps/node` is `tunic::cli::main_with(tunic::App::standard())`. Command line
+//!   options, `tunic.toml` and `TUNIC_*` environment variables decide which features run.
+//!   `tunic peers` shows the peers of the node from outside the program.
+//! * **Library**: build a tree of [`App`]s. One process runs all of it; scopes keep the apps' data
+//!   apart.
 //!
-//! "Feature" here means a switchable part of the application (drive, calendar, hpc.worker, ...), not
-//! a cargo feature.
+//! "Feature" means a switchable part (drive, calendar, hpc.worker, ...), not a cargo feature.
 //!
+//! ## Function method (the standard API)
 //! ```no_run
-//! use tunic::{App, Value};
-//! let running = App::new()
-//!     .disable("food")
-//!     .users("my-app/accounts")
-//!     .files("my-app/files")
-//!     .default_value("router.protocols.http", Value::Int(9000))
-//!     .start()
-//!     .unwrap();
-//! running.wait();
+//! use tunic::{App, Router};
+//! App::new("")
+//!     .nest(App::new("csigns")
+//!         .nest(App::tunic("tunic").user().storage().store()) // $/csigns/tunic
+//!         .router(Router::new("index")                          // $/csigns/index
+//!             .get("public", "/", || {})
+//!             .instead("store/page", "/store", "$/csigns/tunic/store/page")
+//!             .get("admin", "/admin", || {})))
+//!     .nest(App::tunic("tunic").user().storage().documents()) // $/tunic
+//!     .start().unwrap().wait();
 //! ```
+//!
+//! ## Structure method
+//! ```no_run
+//! use tunic::{App, Features, Opt};
+//! App::new("")
+//!     .nest(App::tunic_with("tunic", Features {
+//!         user: Opt::User { scope: "user" },
+//!         storage: Opt::Storage { scope: "storage" },
+//!         ..Default::default()
+//!     }))
+//!     .start().unwrap().wait();
+//! ```
+//!
+//! Settings: defaults < `TUNIC_*` environment < `tunic.toml` < command line; see
+//! [`cli::load`]. Apps can be kept from starting with `apps.disabled = ["csigns/tunic"]`.
 
-pub mod app;
-pub mod builtin;
+mod app;
 pub mod cli;
-pub mod config;
-pub mod feature;
+mod features;
+mod routes;
+mod runtime;
 
-pub use app::{App, Running, core_options};
-pub use builtin::RelayAddr;
-pub use config::{Config, Kind, Opt};
-pub use feature::{Context, Feature, FnFeature};
+pub use app::{App, Running};
+pub use features::{CATALOGUE, Features, Opt, all_features};
+pub use routes::{Callback, IntoCallback, Reply, Route, Router, cb};
+pub use router::component_address;
+pub use utils::{Config, Shutdown, Value};
 
 // the parts, re-exported so a library user needs only this crate
-pub use calendar;
 pub use database;
-pub use database as db;
-pub use drive;
 pub use element;
-pub use food;
-pub use hpc;
-pub use intelligence;
-pub use media;
-pub use messages;
-pub use p2p;
+pub use node;
+pub use tunic_core as core;
+pub use tunic_premade as premade;
+pub use tunic_premade::{business, education, health, storage, user as users};
+pub use tunic_third_party as third_party;
 pub use router;
-pub use user;
 pub use utils;
-pub use utils::{Shutdown, Value};

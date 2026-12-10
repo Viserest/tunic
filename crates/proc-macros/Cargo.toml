@@ -1,5 +1,5 @@
 [package]
-name = "proc-macros"
+name = "tunic-proc-macros"
 description = "derive(Record)"
 version.workspace = true
 edition.workspace = true

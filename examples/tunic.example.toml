@@ -54,7 +54,7 @@ quota-mb = 0
 # ingest-token = "..."             # enables POST /message/ingest/:source for bridges
 
 # Mesh: optional port, and at least one node to join (unless this is the first node)
-[p2p]
+[node]
 port = 7000
 # join = ["10.0.0.1:7000"]
 # token = "shared-mesh-secret"

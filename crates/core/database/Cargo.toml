@@ -1,11 +1,16 @@
 [package]
-name = "database"
-description = "Scoped storage built from Rust structs"
+name = "tunic-database"
+description = "Scoped storage, records, tables, distribution"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "database"
+
 [dependencies]
-utils = { path = "../utils" }
-router = { path = "../router" }
-proc_macros = { path = "../proc_macros" }
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+node.workspace = true
+proc_macros.workspace = true

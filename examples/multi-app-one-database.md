@@ -13,8 +13,8 @@ tunic \
   --database.enabled \
   --database.bind 0.0.0.0 \
   --database.token DBTOKEN \
-  --p2p.port 7000 \
-  --p2p.token MESH
+  --node.port 7000 \
+  --node.token MESH
 
 Server 1 (reverse proxy + admin app)
 tunic \
@@ -25,7 +25,7 @@ tunic \
   --router.access.admin 10.1.0.0/16 \
   --router.reverse-proxy.static.example.com server6:8080 \
   --join server5:7000 \
-  --p2p.token MESH
+  --node.token MESH
 
 Server 2, 3, 4 (public frontend / apis)
 tunic \
@@ -36,7 +36,7 @@ tunic \
   --router.tags.enabled 'user/public,user/authed,calendar,food/apis,media' \
   --disable hpc.scheduler \
   --join server5:7000 \
-  --p2p.token MESH
+  --node.token MESH
 ```
 
 Tags are hierarchical, so `calendar` serves `calendar/public`, `calendar/authed` and `calendar/apis`; list narrower tags to run only part of a feature on a server. Instead of `database.mode remote` the servers could use `--database.mode mesh` and reach server 5 through the mesh (server 5 then runs with `--database.mesh true`).

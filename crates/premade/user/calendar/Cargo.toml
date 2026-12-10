@@ -1,0 +1,17 @@
+[package]
+name = "tunic-user-calendar"
+description = "Calendar events and reminders"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "calendar"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+user.workspace = true
+contacts.workspace = true

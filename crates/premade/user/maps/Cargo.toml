@@ -1,0 +1,16 @@
+[package]
+name = "tunic-user-maps"
+description = "OpenStreetMap based maps with live reports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "maps"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+user.workspace = true

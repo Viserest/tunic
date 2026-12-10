@@ -178,3 +178,14 @@ mod tests {
         );
     }
 }
+
+impl std::fmt::Display for NetworkRule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.address, self.prefix)?;
+        if !self.ports.is_empty() {
+            let ports: Vec<String> = self.ports.iter().map(|p| p.to_string()).collect();
+            write!(f, ":{}", ports.join("/"))?;
+        }
+        Ok(())
+    }
+}

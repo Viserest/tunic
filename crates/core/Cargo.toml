@@ -1,0 +1,13 @@
+[package]
+name = "tunic-core"
+description = "The core tunic library: utils, element, router, node and database"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+node.workspace = true
+database.workspace = true

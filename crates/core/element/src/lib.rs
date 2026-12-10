@@ -8,13 +8,16 @@
 //! page over every protocol.
 //!
 //! ```
-//! use element::*;
+//! use tunic_element::*;
 //! let page = section([heading(1, "Hello"), text("world"), link("/x", "go")]);
 //! assert_eq!(page.to_html(), "<div><h1>Hello</h1><p>world</p><a href=\"/x\">go</a></div>");
 //! assert!(page.to_gemtext().contains("=> /x go"));
 //! ```
 
 use std::fmt::Write;
+
+mod target;
+pub use target::{NativeView, Rendered, Target, Widget, render_cre_web, render_cre_web_element};
 
 /// Tags rendered without a closing tag.
 const VOID: &[&str] = &["br", "hr", "img", "input", "meta", "link"];
@@ -351,7 +354,7 @@ impl Element {
 /// Short-hand element creation:
 ///
 /// ```
-/// use element::tag;
+/// use tunic_element::tag;
 /// assert_eq!(tag!("div").to_html(), "<div></div>");
 /// assert_eq!(tag!("div", ["class" => "row"]).to_html(), "<div class=\"row\"></div>");
 /// assert_eq!(tag!("div", {"hi"}).to_html(), "<div>hi</div>");
@@ -419,6 +422,51 @@ pub fn table<H: Into<String>, C: Into<Node>>(
             .child(Element::new("tr").children(r.into_iter().map(|c| Element::new("td").child(c))));
     }
     t
+}
+
+/// Form that posts url-encoded fields to `action`.
+pub fn form<N: Into<Node>>(action: impl Into<String>, children: impl IntoIterator<Item = N>) -> Element {
+    Element::new("form")
+        .attr("method", "post")
+        .attr("action", action)
+        .children(children)
+}
+
+/// Labelled text input (`label` shown before the box).
+pub fn field(label: impl Into<String>, name: impl Into<String>, value: impl Into<String>) -> Element {
+    let name = name.into();
+    Element::new("p").child(
+        Element::new("label")
+            .child(Node::Text(format!("{} ", label.into())))
+            .child(
+                Element::new("input")
+                    .attr("type", "text")
+                    .attr("name", name)
+                    .attr("value", value),
+            ),
+    )
+}
+
+/// Labelled multi-line input.
+pub fn area(label: impl Into<String>, name: impl Into<String>, value: impl Into<String>) -> Element {
+    let name = name.into();
+    Element::new("p").child(
+        Element::new("label")
+            .child(Node::Text(format!("{} ", label.into())))
+            .child(
+                Element::new("textarea")
+                    .attr("name", name)
+                    .attr("rows", "6")
+                    .child(Node::Text(value.into())),
+            ),
+    )
+}
+
+/// Submit button.
+pub fn button(label: impl Into<String>) -> Element {
+    Element::new("button")
+        .attr("type", "submit")
+        .child(Node::Text(label.into()))
 }
 
 /// 12-column grid row. Each entry is `(span, content)`; spans are clamped to 1..=12.

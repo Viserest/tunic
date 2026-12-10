@@ -1,10 +1,12 @@
 [package]
-name = "intelligence"
-description = "Non-LLM maths engine"
+name = "tunic-education"
+description = "All education crates"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-utils = { path = "../utils" }
-router = { path = "../router" }
+hpc.workspace = true
+games.workspace = true
+intelligence.workspace = true
+router.workspace = true

@@ -35,9 +35,11 @@
 extern crate self as database;
 
 mod backend;
+mod backup;
 mod crud;
 mod distribute;
 mod error;
+mod feature;
 mod field;
 mod record;
 mod remote;
@@ -46,6 +48,8 @@ mod server;
 mod table;
 mod wire;
 
+pub use backup::{backup_json, restore_json};
+pub use feature::{ContextDb, DatabaseFeature, DbRuntime, DbServerAddr, DbStats};
 pub use backend::{Backend, Entry, LocalBackend, RoutedBackend, replicate};
 pub use crud::{CrudOptions, crud};
 pub use distribute::{CachedBackend, CallBackend, MirrorBackend, ShardedBackend, serve_call};

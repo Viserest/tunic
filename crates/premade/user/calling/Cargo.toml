@@ -1,0 +1,18 @@
+[package]
+name = "tunic-user-calling"
+description = "Audio/video calls and screensharing signalling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "calling"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+node.workspace = true
+user.workspace = true
+contacts.workspace = true

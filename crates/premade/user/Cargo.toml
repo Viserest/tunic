@@ -1,12 +1,18 @@
 [package]
-name = "user"
-description = "User accounts and sessions"
+name = "tunic-user"
+description = "All user crates"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-utils = { path = "../utils" }
-router = { path = "../router" }
-database = { path = "../database" }
-element = { path = "../element" }
+user.workspace = true
+contacts.workspace = true
+calling.workspace = true
+messaging.workspace = true
+email.workspace = true
+calendar.workspace = true
+social_media.workspace = true
+wallet.workspace = true
+maps.workspace = true
+router.workspace = true

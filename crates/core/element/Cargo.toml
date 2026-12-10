@@ -1,6 +1,6 @@
 [package]
-name = "element"
-description = "Building blocks of a page for any device (html, gemtext, plain text)"
+name = "tunic-element"
+description = "UI elements built once and rendered for any target"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

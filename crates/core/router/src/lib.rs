@@ -24,17 +24,27 @@
 //! [`Acceptor`]/[`Protocol`].
 
 mod client;
+mod dashboard;
 mod core;
 mod gemini;
+mod feature;
 mod gopher;
+mod handler;
 mod http;
 mod proxy;
 mod route;
+mod serve;
+mod tunnel;
 mod server;
 
 pub use client::{ClientResponse, request as http_request};
 pub use core::*;
+pub use dashboard::{RouterView, publish_view};
+pub use feature::*;
+pub use handler::*;
 pub use gopher::{GopherItem, menu as gopher_menu};
 pub use proxy::proxy_handler;
 pub use route::*;
 pub use server::*;
+pub use serve::*;
+pub use tunnel::*;

@@ -1,3 +1,4 @@
+use tunic_router as router;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;

@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use utils::NetworkRule;
 
-use crate::{Method, Request, Response, normalize_host};
+use crate::{Method, Request, Response, RouteStats, Tunnel, normalize_host};
 
 pub type Handler = Arc<dyn Fn(&Request) -> Response + Send + Sync + 'static>;
 
@@ -13,6 +13,18 @@ enum Seg {
     Lit(String),
     Param(String),
     Rest(String),
+}
+
+fn pattern_string(segs: &[Seg]) -> String {
+    let pat: String = segs
+        .iter()
+        .map(|s| match s {
+            Seg::Lit(l) => format!("/{l}"),
+            Seg::Param(p) => format!("/:{p}"),
+            Seg::Rest(p) => format!("/*{p}"),
+        })
+        .collect();
+    if pat.is_empty() { "/".into() } else { pat }
 }
 
 fn parse_pattern(p: &str) -> Vec<Seg> {
@@ -153,6 +165,9 @@ pub struct Router {
     fallback: Option<Handler>,
     hosts: Vec<(String, Router)>,
     pub policy: Policy,
+    tunnel: Option<Arc<dyn Tunnel>>,
+    stats: Arc<RouteStats>,
+    live: Option<Arc<RwLock<Policy>>>,
 }
 
 impl Router {
@@ -168,6 +183,17 @@ impl Router {
             method,
             segs: parse_pattern(pattern),
             handler: Arc::new(handler),
+            tag: None,
+        });
+        self
+    }
+
+    /// Add a route whose handler is already boxed (see [`crate::IntoHandler`]).
+    pub fn route_handler(mut self, method: Option<Method>, pattern: &str, handler: Handler) -> Self {
+        self.routes.push(Route {
+            method,
+            segs: parse_pattern(pattern),
+            handler,
             tag: None,
         });
         self
@@ -263,6 +289,94 @@ impl Router {
         self
     }
 
+    /// Replace the tag of every route (a mounted component takes the tag of where it is mounted).
+    pub fn retag(mut self, tag: &str) -> Self {
+        for r in &mut self.routes {
+            r.tag = Some(tag.to_string());
+        }
+        self
+    }
+
+    /// Split into `(rest, matching)`: routes for which `pred(pattern, tag)` is true go to the second
+    /// router. Fallback and hosts stay with the first one.
+    pub fn partition<F: Fn(&str, Option<&str>) -> bool>(self, pred: F) -> (Router, Router) {
+        let mut rest = Router {
+            routes: vec![],
+            fallback: self.fallback.clone(),
+            hosts: self.hosts.clone(),
+            policy: self.policy.clone(),
+            tunnel: self.tunnel.clone(),
+            stats: self.stats.clone(),
+            live: self.live.clone(),
+        };
+        let mut yes = Router::new();
+        for r in self.routes {
+            let pat = pattern_string(&r.segs);
+            if pred(&pat, r.tag.as_deref()) {
+                yes.routes.push(r);
+            } else {
+                rest.routes.push(r);
+            }
+        }
+        (rest, yes)
+    }
+
+    /// Split the routes of a legacy "everything in one router" feature into `(ui, api)`: routes
+    /// tagged `.../apis`, `.../ingest`, `.../stream` or `.../jellyfin` are the API component.
+    pub fn split_api(self) -> (Router, Router) {
+        self.partition(|_, tag| {
+            tag.map(|t| {
+                matches!(
+                    t.rsplit('/').next().unwrap_or(""),
+                    "apis" | "ingest" | "stream" | "jellyfin"
+                )
+            })
+            .unwrap_or(false)
+        })
+    }
+
+    /// Turn a legacy single router whose routes start with `base` into the two components of a
+    /// feature: `(ui, api)`, both relative to the feature's mount point.
+    pub fn components(self, base: &str) -> (Router, Router) {
+        self.strip_prefix(base).split_api()
+    }
+
+    /// Remove `prefix` from the start of every route that has it (routes without it are kept).
+    pub fn strip_prefix(mut self, prefix: &str) -> Self {
+        let pre = parse_pattern(prefix);
+        for r in &mut self.routes {
+            if r.segs.len() >= pre.len() && r.segs[..pre.len()] == pre[..] {
+                r.segs.drain(..pre.len());
+            }
+        }
+        self
+    }
+
+    /// Hand requests this router cannot serve (tag disabled on this node, or no such route) to
+    /// another node. See [`Tunnel`].
+    pub fn with_tunnel(mut self, t: Arc<dyn Tunnel>) -> Self {
+        self.tunnel = Some(t);
+        self
+    }
+
+    /// Use a policy that can be changed while the router is serving (dashboards edit it).
+    pub fn live_policy(mut self, p: Arc<RwLock<Policy>>) -> Self {
+        self.live = Some(p);
+        self
+    }
+
+    fn current_policy(&self) -> Policy {
+        match &self.live {
+            Some(p) => p.read().map(|g| g.clone()).unwrap_or_else(|e| e.into_inner().clone()),
+            None => self.policy.clone(),
+        }
+    }
+
+    /// Request counters per route, for dashboards.
+    pub fn stats(&self) -> Arc<RouteStats> {
+        self.stats.clone()
+    }
+
     pub fn route_count(&self) -> usize {
         self.routes.len()
     }
@@ -272,20 +386,11 @@ impl Router {
         self.routes
             .iter()
             .map(|r| {
-                let pat: String = r
-                    .segs
-                    .iter()
-                    .map(|s| match s {
-                        Seg::Lit(l) => format!("/{l}"),
-                        Seg::Param(p) => format!("/:{p}"),
-                        Seg::Rest(p) => format!("/*{p}"),
-                    })
-                    .collect();
                 (
                     r.method
                         .map(|m| m.to_string())
                         .unwrap_or_else(|| "ANY".into()),
-                    if pat.is_empty() { "/".into() } else { pat },
+                    pattern_string(&r.segs),
                     r.tag.clone(),
                 )
             })
@@ -299,6 +404,7 @@ impl Router {
             if let Some((_, sub)) = self.hosts.iter().find(|(h, _)| *h == host) {
                 let mut sub = sub.clone();
                 sub.policy = self.policy.clone();
+                sub.live = self.live.clone();
                 return sub.handle_paths(req);
             }
         }
@@ -312,9 +418,12 @@ impl Router {
         } else {
             req.method
         };
+        let tunneled = req.extensions.contains_key(crate::TUNNELED);
+        let policy = self.current_policy();
         let mut path_matched = false;
         let mut allowed: Vec<&'static str> = Vec::new();
-        for r in &self.routes {
+        let mut disabled_tag: Option<String> = None;
+        for (i, r) in self.routes.iter().enumerate() {
             let Some(params) = match_path(&r.segs, &req.path) else {
                 continue;
             };
@@ -326,16 +435,30 @@ impl Router {
                 }
             }
             if let Some(tag) = &r.tag {
-                if !self.policy.tag_enabled(tag) {
+                if !policy.tag_enabled(tag) {
+                    disabled_tag.get_or_insert_with(|| tag.clone());
                     continue; // as if it did not exist
                 }
-                if !self.policy.permits(tag, req.peer) {
+                if !policy.permits(tag, req.peer) {
+                    self.stats.record(i, &r.method, &r.segs_string(), r.tag.as_deref(), 403);
                     return Response::forbidden();
                 }
             }
             req.params = params;
             let h = r.handler.clone();
-            return run(&h, &req);
+            let resp = run(&h, &req);
+            self.stats
+                .record(i, &r.method, &r.segs_string(), r.tag.as_deref(), resp.status);
+            return resp;
+        }
+        // Not served here: maybe another node serves it.
+        if !tunneled {
+            if let Some(t) = &self.tunnel {
+                if let Some(resp) = t.forward(disabled_tag.as_deref(), &req) {
+                    self.stats.record_tunnel(resp.status);
+                    return resp;
+                }
+            }
         }
         if let Some(f) = &self.fallback {
             return run(f, &req);
@@ -346,6 +469,12 @@ impl Router {
             return Response::error(405, "Method Not Allowed").header("Allow", allowed.join(", "));
         }
         Response::not_found()
+    }
+}
+
+impl Route {
+    fn segs_string(&self) -> String {
+        pattern_string(&self.segs)
     }
 }
 

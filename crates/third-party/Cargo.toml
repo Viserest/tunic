@@ -1,0 +1,21 @@
+[package]
+name = "tunic-third-party"
+description = "All third-party abstractions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+containers.workspace = true
+vnc.workspace = true
+ssh.workspace = true
+vpn.workspace = true
+git.workspace = true
+tor_node.workspace = true
+i2p_router.workspace = true
+jellyfin.workspace = true
+xmpp.workspace = true
+signal.workspace = true
+simplex.workspace = true
+utils.workspace = true
+router.workspace = true

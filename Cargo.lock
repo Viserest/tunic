@@ -3,150 +3,550 @@
 version = 4
 
 [[package]]
-name = "calendar"
+name = "libnoders"
 version = "0.1.0"
-dependencies = [
- "database",
- "element",
- "router",
- "user",
- "utils",
-]
-
-[[package]]
-name = "database"
-version = "0.1.0"
-dependencies = [
- "proc_macros",
- "router",
- "utils",
-]
-
-[[package]]
-name = "drive"
-version = "0.1.0"
-dependencies = [
- "database",
- "element",
- "router",
- "user",
- "utils",
-]
-
-[[package]]
-name = "element"
-version = "0.1.0"
-
-[[package]]
-name = "food"
-version = "0.1.0"
-dependencies = [
- "database",
- "element",
- "router",
- "user",
- "utils",
-]
-
-[[package]]
-name = "hpc"
-version = "0.1.0"
-dependencies = [
- "database",
- "element",
- "p2p",
- "router",
- "utils",
-]
-
-[[package]]
-name = "intelligence"
-version = "0.1.0"
-dependencies = [
- "router",
- "utils",
-]
-
-[[package]]
-name = "media"
-version = "0.1.0"
-dependencies = [
- "database",
- "element",
- "router",
- "user",
- "utils",
-]
-
-[[package]]
-name = "messages"
-version = "0.1.0"
-dependencies = [
- "database",
- "element",
- "router",
- "user",
- "utils",
-]
-
-[[package]]
-name = "p2p"
-version = "0.1.0"
-dependencies = [
- "element",
- "router",
- "utils",
-]
-
-[[package]]
-name = "proc_macros"
-version = "0.1.0"
-
-[[package]]
-name = "router"
-version = "0.1.0"
-dependencies = [
- "element",
- "utils",
-]
+source = "git+https://github.com/Viserest/libnoders#58c9fd4e772c8e8771b680b8620566ee023e87c7"
 
 [[package]]
 name = "tunic"
 version = "0.1.0"
 dependencies = [
- "calendar",
- "database",
- "drive",
- "element",
- "food",
- "hpc",
- "intelligence",
- "media",
- "messages",
- "p2p",
- "proc_macros",
- "router",
- "user",
- "utils",
+ "tunic-core",
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-premade",
+ "tunic-router",
+ "tunic-third-party",
+ "tunic-user-user",
+ "tunic-utils",
 ]
 
 [[package]]
-name = "tunic-app"
+name = "tunic-business"
+version = "0.1.0"
+dependencies = [
+ "tunic-business-hiring",
+ "tunic-business-store",
+ "tunic-router",
+]
+
+[[package]]
+name = "tunic-business-hiring"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-contacts",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-business-store"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-storage-drive",
+ "tunic-user-user",
+ "tunic-user-wallet",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-client"
 version = "0.1.0"
 dependencies = [
  "tunic",
 ]
 
 [[package]]
-name = "user"
+name = "tunic-containers"
 version = "0.1.0"
 dependencies = [
- "database",
- "element",
- "router",
- "utils",
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-storage-drive",
+ "tunic-user-user",
+ "tunic-utils",
 ]
 
 [[package]]
-name = "utils"
+name = "tunic-core"
 version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-daemon"
+version = "0.1.0"
+dependencies = [
+ "tunic",
+]
+
+[[package]]
+name = "tunic-database"
+version = "0.1.0"
+dependencies = [
+ "tunic-element",
+ "tunic-node",
+ "tunic-proc-macros",
+ "tunic-router",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-education"
+version = "0.1.0"
+dependencies = [
+ "tunic-education-games",
+ "tunic-education-hpc",
+ "tunic-education-intelligence",
+ "tunic-router",
+]
+
+[[package]]
+name = "tunic-education-games"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-education-intelligence",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-education-hpc"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-education-intelligence"
+version = "0.1.0"
+dependencies = [
+ "tunic-element",
+ "tunic-router",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-element"
+version = "0.1.0"
+
+[[package]]
+name = "tunic-git"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-health"
+version = "0.1.0"
+dependencies = [
+ "tunic-health-food",
+ "tunic-health-habits",
+ "tunic-health-workout",
+ "tunic-router",
+]
+
+[[package]]
+name = "tunic-health-food"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-health-workout",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-health-habits"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-health-workout"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-i2p-router"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-jellyfin"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-storage-drive",
+ "tunic-storage-media",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-node"
+version = "0.1.0"
+dependencies = [
+ "libnoders",
+ "tunic-element",
+ "tunic-router",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-premade"
+version = "0.1.0"
+dependencies = [
+ "tunic-business",
+ "tunic-education",
+ "tunic-health",
+ "tunic-router",
+ "tunic-storage",
+ "tunic-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-proc-macros"
+version = "0.1.0"
+
+[[package]]
+name = "tunic-router"
+version = "0.1.0"
+dependencies = [
+ "tunic-element",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-signal"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-messaging",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-simplex"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-messaging",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-ssh"
+version = "0.1.0"
+dependencies = [
+ "tunic-containers",
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-storage"
+version = "0.1.0"
+dependencies = [
+ "tunic-router",
+ "tunic-storage-docs",
+ "tunic-storage-drive",
+ "tunic-storage-media",
+]
+
+[[package]]
+name = "tunic-storage-docs"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-storage-drive",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-storage-drive"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-storage-media"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-storage-drive",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-third-party"
+version = "0.1.0"
+dependencies = [
+ "tunic-containers",
+ "tunic-git",
+ "tunic-i2p-router",
+ "tunic-jellyfin",
+ "tunic-router",
+ "tunic-signal",
+ "tunic-simplex",
+ "tunic-ssh",
+ "tunic-tor-node",
+ "tunic-utils",
+ "tunic-vnc",
+ "tunic-vpn",
+ "tunic-xmpp",
+]
+
+[[package]]
+name = "tunic-tor-node"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user"
+version = "0.1.0"
+dependencies = [
+ "tunic-router",
+ "tunic-user-calendar",
+ "tunic-user-calling",
+ "tunic-user-contacts",
+ "tunic-user-email",
+ "tunic-user-maps",
+ "tunic-user-messaging",
+ "tunic-user-social-media",
+ "tunic-user-user",
+ "tunic-user-wallet",
+]
+
+[[package]]
+name = "tunic-user-calendar"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-contacts",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-calling"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-contacts",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-contacts"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-email"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-storage-drive",
+ "tunic-user-contacts",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-maps"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-messaging"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-contacts",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-social-media"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-storage-drive",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-user"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-user-wallet"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-utils"
+version = "0.1.0"
+
+[[package]]
+name = "tunic-vnc"
+version = "0.1.0"
+dependencies = [
+ "tunic-containers",
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-vpn"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-user",
+ "tunic-utils",
+]
+
+[[package]]
+name = "tunic-xmpp"
+version = "0.1.0"
+dependencies = [
+ "tunic-database",
+ "tunic-element",
+ "tunic-node",
+ "tunic-router",
+ "tunic-user-messaging",
+ "tunic-user-user",
+ "tunic-utils",
+]

@@ -1,0 +1,17 @@
+[package]
+name = "tunic-git"
+description = "Git server management"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "git"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+node.workspace = true
+user.workspace = true

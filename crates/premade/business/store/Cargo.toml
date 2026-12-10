@@ -1,0 +1,18 @@
+[package]
+name = "tunic-business-store"
+description = "Products, inventory, online store and register"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "store"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+user.workspace = true
+wallet.workspace = true
+drive.workspace = true

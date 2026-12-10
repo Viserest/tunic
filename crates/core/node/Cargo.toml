@@ -1,0 +1,12 @@
+[package]
+name = "tunic-node"
+description = "Peer to peer node on libnoders: identity, one payload enum, capabilities"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+libnoders.workspace = true

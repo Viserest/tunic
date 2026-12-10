@@ -1,10 +1,10 @@
 [package]
-name = "router"
-description = "Routing a request to a page over HTTP, Gopher and Gemini"
+name = "tunic-router"
+description = "Routers of pages and APIs over http, gopher and gemini"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-utils = { path = "../utils" }
-element = { path = "../element" }
+utils.workspace = true
+element.workspace = true

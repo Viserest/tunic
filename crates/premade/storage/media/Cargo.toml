@@ -1,0 +1,17 @@
+[package]
+name = "tunic-storage-media"
+description = "Media libraries on top of Drive directories"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "media"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+user.workspace = true
+drive.workspace = true

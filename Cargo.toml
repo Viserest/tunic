@@ -1,18 +1,112 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/core/*",
-    "crates/premade/*",
-    "crates/third-party/*",
+    "crates/core/utils",
+    "crates/core/element",
+    "crates/core/router",
+    "crates/core/node",
+    "crates/core/database",
+    "crates/core",
     "crates/proc-macros",
+    "crates/premade/user/user",
+    "crates/premade/user/contacts",
+    "crates/premade/user/calling",
+    "crates/premade/user/messaging",
+    "crates/premade/user/email",
+    "crates/premade/user/calendar",
+    "crates/premade/user/social-media",
+    "crates/premade/user/wallet",
+    "crates/premade/user/maps",
+    "crates/premade/storage/drive",
+    "crates/premade/storage/docs",
+    "crates/premade/storage/media",
+    "crates/premade/health/habits",
+    "crates/premade/health/food",
+    "crates/premade/health/workout",
+    "crates/premade/education/hpc",
+    "crates/premade/education/games",
+    "crates/premade/education/intelligence",
+    "crates/premade/business/hiring",
+    "crates/premade/business/store",
+    "crates/third-party/containers",
+    "crates/third-party/vnc",
+    "crates/third-party/ssh",
+    "crates/third-party/vpn",
+    "crates/third-party/git",
+    "crates/third-party/tor-node",
+    "crates/third-party/i2p-router",
+    "crates/third-party/jellyfin",
+    "crates/third-party/xmpp",
+    "crates/third-party/signal",
+    "crates/third-party/simplex",
+    "crates/premade/user",
+    "crates/premade/storage",
+    "crates/premade/health",
+    "crates/premade/education",
+    "crates/premade/business",
+    "crates/premade",
+    "crates/third-party",
     "crates/tunic",
-    "apps/*"
+    "apps/node",
+    "apps/client",
 ]
+exclude = ["apps/client/native"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "GPL-2.0-only"
+
+[workspace.dependencies]
+libnoders = { git = "https://github.com/Viserest/libnoders" }
+utils = { package = "tunic-utils", path = "crates/core/utils" }
+element = { package = "tunic-element", path = "crates/core/element" }
+router = { package = "tunic-router", path = "crates/core/router" }
+node = { package = "tunic-node", path = "crates/core/node" }
+database = { package = "tunic-database", path = "crates/core/database" }
+tunic_core = { package = "tunic-core", path = "crates/core" }
+proc_macros = { package = "tunic-proc-macros", path = "crates/proc-macros" }
+user = { package = "tunic-user-user", path = "crates/premade/user/user" }
+contacts = { package = "tunic-user-contacts", path = "crates/premade/user/contacts" }
+calling = { package = "tunic-user-calling", path = "crates/premade/user/calling" }
+messaging = { package = "tunic-user-messaging", path = "crates/premade/user/messaging" }
+email = { package = "tunic-user-email", path = "crates/premade/user/email" }
+calendar = { package = "tunic-user-calendar", path = "crates/premade/user/calendar" }
+social_media = { package = "tunic-user-social-media", path = "crates/premade/user/social-media" }
+wallet = { package = "tunic-user-wallet", path = "crates/premade/user/wallet" }
+maps = { package = "tunic-user-maps", path = "crates/premade/user/maps" }
+drive = { package = "tunic-storage-drive", path = "crates/premade/storage/drive" }
+docs = { package = "tunic-storage-docs", path = "crates/premade/storage/docs" }
+media = { package = "tunic-storage-media", path = "crates/premade/storage/media" }
+habits = { package = "tunic-health-habits", path = "crates/premade/health/habits" }
+food = { package = "tunic-health-food", path = "crates/premade/health/food" }
+workout = { package = "tunic-health-workout", path = "crates/premade/health/workout" }
+hpc = { package = "tunic-education-hpc", path = "crates/premade/education/hpc" }
+games = { package = "tunic-education-games", path = "crates/premade/education/games" }
+intelligence = { package = "tunic-education-intelligence", path = "crates/premade/education/intelligence" }
+hiring = { package = "tunic-business-hiring", path = "crates/premade/business/hiring" }
+store = { package = "tunic-business-store", path = "crates/premade/business/store" }
+containers = { package = "tunic-containers", path = "crates/third-party/containers" }
+vnc = { package = "tunic-vnc", path = "crates/third-party/vnc" }
+ssh = { package = "tunic-ssh", path = "crates/third-party/ssh" }
+vpn = { package = "tunic-vpn", path = "crates/third-party/vpn" }
+git = { package = "tunic-git", path = "crates/third-party/git" }
+tor_node = { package = "tunic-tor-node", path = "crates/third-party/tor-node" }
+i2p_router = { package = "tunic-i2p-router", path = "crates/third-party/i2p-router" }
+jellyfin = { package = "tunic-jellyfin", path = "crates/third-party/jellyfin" }
+xmpp = { package = "tunic-xmpp", path = "crates/third-party/xmpp" }
+signal = { package = "tunic-signal", path = "crates/third-party/signal" }
+simplex = { package = "tunic-simplex", path = "crates/third-party/simplex" }
+tunic_user = { package = "tunic-user", path = "crates/premade/user" }
+tunic_storage = { package = "tunic-storage", path = "crates/premade/storage" }
+tunic_health = { package = "tunic-health", path = "crates/premade/health" }
+tunic_education = { package = "tunic-education", path = "crates/premade/education" }
+tunic_business = { package = "tunic-business", path = "crates/premade/business" }
+tunic_premade = { package = "tunic-premade", path = "crates/premade" }
+tunic_third_party = { package = "tunic-third-party", path = "crates/third-party" }
+tunic_facade = { package = "tunic", path = "crates/tunic" }
+tunic_daemon = { package = "tunic-daemon", path = "apps/node" }
+tunic_client = { package = "tunic-client", path = "apps/client" }
 
 [profile.release]
 lto = "thin"

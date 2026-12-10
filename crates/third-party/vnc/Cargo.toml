@@ -1,0 +1,18 @@
+[package]
+name = "tunic-vnc"
+description = "VNC / noVNC desktop access"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "vnc"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+node.workspace = true
+containers.workspace = true
+user.workspace = true

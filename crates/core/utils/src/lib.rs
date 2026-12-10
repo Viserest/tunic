@@ -6,6 +6,8 @@
 //! * [`Shutdown`] cooperative shutdown signal (with Ctrl-C support on unix)
 
 pub mod bin;
+pub mod config;
+pub mod context;
 pub mod json;
 pub mod net;
 pub mod password;
@@ -15,6 +17,8 @@ pub mod text;
 pub mod toml;
 pub mod uuid;
 
+pub use config::{Config, Kind, Setting};
+pub use context::Context;
 pub use json::Value;
 pub use net::NetworkRule;
 pub use shutdown::Shutdown;

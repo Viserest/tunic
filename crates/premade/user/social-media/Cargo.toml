@@ -1,0 +1,17 @@
+[package]
+name = "tunic-user-social-media"
+description = "Publish files from Drive, personalised feed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "social_media"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+user.workspace = true
+drive.workspace = true

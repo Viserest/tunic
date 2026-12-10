@@ -1,0 +1,18 @@
+[package]
+name = "tunic-signal"
+description = "Signal bridge on top of Messaging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "signal"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+node.workspace = true
+user.workspace = true
+messaging.workspace = true

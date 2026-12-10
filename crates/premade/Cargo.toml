@@ -1,0 +1,15 @@
+[package]
+name = "tunic-premade"
+description = "All premade applications"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tunic_user.workspace = true
+tunic_storage.workspace = true
+tunic_health.workspace = true
+tunic_education.workspace = true
+tunic_business.workspace = true
+utils.workspace = true
+router.workspace = true

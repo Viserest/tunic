@@ -13,8 +13,8 @@ tunic \
   --disable food \
   --disable intelligence \
   --disable messages \
-  --p2p.port 7000 \
-  --p2p.token MESH
+  --node.port 7000 \
+  --node.token MESH
 Server 6 (database 2)
 same, with --database.token T2
 
@@ -25,8 +25,8 @@ tunic \
   --database.mode memory \
   --database.route 'user=T1@server5:54000' \
   --database.route 'hpc=T2@server6:54000' \
-  --p2p.port 7001 \
-  --p2p.token MESH \
+  --node.port 7001 \
+  --node.token MESH \
   --join server5:7000
 
 Server 2, 3, 4 (workers; no port needed)
@@ -42,7 +42,7 @@ tunic \
   --disable messages \
   --database.mode memory \
   --join server1:7001 \
-  --p2p.token MESH
+  --node.token MESH
 ```
 
 Submit work as an administrator:

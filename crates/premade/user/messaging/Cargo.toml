@@ -1,0 +1,18 @@
+[package]
+name = "tunic-user-messaging"
+description = "Group and direct messages with presence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "messaging"
+
+[dependencies]
+utils.workspace = true
+element.workspace = true
+router.workspace = true
+database.workspace = true
+node.workspace = true
+user.workspace = true
+contacts.workspace = true
